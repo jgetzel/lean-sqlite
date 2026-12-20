@@ -1,0 +1,7 @@
+.lake/
+leaner/.lake/
+clang/.lake/
+leaner-nounbox/.lake/
+bench/sql/
+leaner/lake-manifest.json
+leaner-nounbox/lake-manifest.json
