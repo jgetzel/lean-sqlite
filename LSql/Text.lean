@@ -1,5 +1,10 @@
+module
+
 import LSql.Bytes
 /-! Text values as bytes: sqlite's TEXT is bytes, a Lean `String` is valid UTF-8. -/
+
+public section
+
 namespace LSql
 
 /-- Byte `i` of a string's UTF-8 (0 past its end). -/
@@ -14,7 +19,7 @@ U+10FF80..U+10FFFF are themselves read as four escaped bytes. `textOfBytes` and 
 `textOfBytes` of its bytes (a valid scalar is a char, never escaped bytes), which text joined from pieces restores with `canonText`. -/
 
 /-- The char standing for the raw byte `b` (0x80..0xFF). -/
-def escChar (b : UInt8) : Char := Char.ofNat (0x10FF00 + b.toNat)
+private def escChar (b : UInt8) : Char := Char.ofNat (0x10FF00 + b.toNat)
 
 /-- Whether a char stands for a raw byte. -/
 def isEscChar (c : Char) : Bool := 0x10FF80 ≤ c.val
@@ -39,7 +44,7 @@ def textBytes (s : String) : ByteArray :=
 def textLen (s : String) : Nat := (textBytes s).size
 
 /-- The valid UTF-8 scalar starting at byte `i` of `b` (other than one standing for a raw byte) and its length. -/
-def scalarAt (b : ByteArray) (i : Nat) : Option (Char × Nat) :=
+private def scalarAt (b : ByteArray) (i : Nat) : Option (Char × Nat) :=
   let c := rd b i
   let n := if c < 0x80 then 1 else if 0xC2 ≤ c && c ≤ 0xDF then 2 else if 0xE0 ≤ c && c ≤ 0xEF then 3
     else if 0xF0 ≤ c && c ≤ 0xF4 then 4 else 0
@@ -50,7 +55,7 @@ def scalarAt (b : ByteArray) (i : Nat) : Option (Char × Nat) :=
     | _ => none
 
 /-- A text value's bytes as a string, byte by byte: each valid scalar a char, each other byte an escaped byte. -/
-def lenientText (b : ByteArray) : String := go "" 0 b.size
+private def lenientText (b : ByteArray) : String := go "" 0 b.size
 where
   go (acc : String) (i : Nat) : Nat → String
     | 0 => acc

@@ -1,4 +1,6 @@
-import LSql.Schema
+module
+
+public import LSql.Schema
 /-! Compiled statements: expressions with their column references resolved to frame slots and their affinities and
 collations decided, and SELECTs with an access path chosen for each table (sqlite's where.c in miniature). -/
 namespace LSql
@@ -6,7 +8,7 @@ namespace LSql
 /-- How a table's rows are found: all of them, by rowid, by a rowid range, through an index (an equality prefix, then an
 optional range on the next column; each probe value converted with the comparison's affinity), or through a transient
 index. `E`: the probes' expressions (`CExpr` in a plan, compiled closures when it runs). -/
-inductive Access (E : Type) where
+public inductive Access (E : Type) where
   | full
   | rowidEq (e : E)
   | rowidIn (items : Array E)
@@ -21,7 +23,7 @@ inductive Access (E : Type) where
   | ordered (desc : Bool) (a : Access E)
 
 /-- The same access path with each probe expression mapped. -/
-def Access.map (f : α → β) : Access α → Access β
+public def Access.map (f : α → β) : Access α → Access β
   | .ordered d a => .ordered d (a.map f)
   | .full => .full
   | .rowidEq e => .rowidEq (f e)
@@ -32,13 +34,13 @@ def Access.map (f : α → β) : Access α → Access β
   | .auto keys => .auto (keys.map fun (s, e, a, c) => (s, f e, a, c))
 
 /-- Whether the path reads the whole table or a rowid range of it. -/
-def Access.isScan : Access E → Bool
+public def Access.isScan : Access E → Bool
   | .full | .rowidRange .. => true
   | .ordered _ a => a.isScan
   | _ => false
 
 /-- The probe expressions of an access path. -/
-def Access.exprs : Access E → Array E
+public def Access.exprs : Access E → Array E
   | .full => #[]
   | .rowidEq e => #[e]
   | .rowidIn items => items
@@ -49,7 +51,7 @@ def Access.exprs : Access E → Array E
 
 mutual
 /-- A compiled expression. A column is `(depth, slot)`: the row frame `depth` levels out from the current one. -/
-inductive CExpr where
+public inductive CExpr where
   | lit (v : Value)
   | col (depth slot : Nat)
   /-- + - * / % || & | << >> -/
@@ -86,7 +88,7 @@ inductive CExpr where
   | raise (kind : RaiseKind) (msg : String)
 
 /-- A frame bound with its offset expression. -/
-inductive CBound where
+public inductive CBound where
   | unboundedPreceding
   | preceding (e : CExpr)
   | currentRow
@@ -95,7 +97,7 @@ inductive CBound where
 
 /-- A window function call: its arguments and FILTER, PARTITION BY keys (with collations), ORDER BY keys (with
 directions), and frame. -/
-inductive CWin where
+public inductive CWin where
   | mk (name : String) (distinct : Bool) (star : Bool) (args : Array CExpr) (filter : Option CExpr)
       (partition : Array CExpr) (pcolls : Array Collation) (order : Array CExpr) (dirs : Array (Bool × Bool × Collation))
       (units : FrameUnits) (start finish : CBound) (exclude : FrameExclude)
@@ -104,7 +106,7 @@ inductive CWin where
 `left`: a row of the earlier items with no match gets NULLs here (LEFT, FULL); `right`: a row of this item no earlier
 row matched gets NULLs for the earlier items (RIGHT, FULL). A table's slots are its columns, then its rowid; `layout`
 (WITHOUT ROWID tables) is the table column of each record field, whose tree is then the index-format table. -/
-inductive CSource where
+public inductive CSource where
   | table (root : Pgno) (ncols : Nat) (ipk : Option Nat) (realCols : Array Bool) (defaults : Array Value) (base : Nat)
       (access : Access CExpr) (left : Bool) (right : Bool) (layout : Array Nat) (on : Array CExpr)
   /-- `auto`: the keys of its transient index, as in `Access.auto` (none when empty) -/
@@ -117,10 +119,10 @@ inductive CSource where
   | tvf (fn : String) (args : Array CExpr) (ncols : Nat) (base : Nat) (left : Bool) (right : Bool) (on : Array CExpr)
 
 /-- An aggregate call; `coll`: the collation min() and max() compare under (their argument's). -/
-inductive CAgg where
+public inductive CAgg where
   | mk (name : String) (distinct : Bool) (star : Bool) (args : Array CExpr) (coll : Collation) (filter : Option CExpr)
 
-inductive CCore where
+public inductive CCore where
   /-- `filters[i]`: the conditions checked once sources `0..i` are bound; `pre`: those that need no source.
   `gcolls`, `rcolls`: the collations GROUP BY keys and (for DISTINCT) result columns compare under.
   `order`: the ORDER BY keys, computed beside each result row. -/
@@ -133,21 +135,21 @@ inductive CCore where
 /-- A WITH table. `recursive`: how many of its query's cores, the last ones, are recursive SELECTs reading the queue's
 current row (0: it is not recursive); the cores before are its initial SELECT. `materialize`: its rows are computed
 whole when first read (MATERIALIZED, or read by more than one FROM item), not run by the one FROM item that reads it. -/
-inductive CCte where
+public inductive CCte where
   | mk (id : Nat) (q : CSel) (recursive : Nat) (materialize : Bool)
 
 /-- A compiled SELECT: its WITH tables, cores and compound operators, ORDER BY directions (desc, nulls first,
 collation), LIMIT and OFFSET, and its column count. -/
-inductive CSel where
+public inductive CSel where
   | mk (ctes : Array CCte) (cores : Array CCore) (ops : Array CompoundOp) (dirs : Array (Bool × Bool × Collation))
       (limit offset : Option CExpr) (ncols : Nat)
 end
 
-instance : Inhabited CExpr := ⟨.lit .null⟩
-def CSel.ncols : CSel → Nat
+public instance : Inhabited CExpr := ⟨.lit .null⟩
+public def CSel.ncols : CSel → Nat
   | .mk _ _ _ _ _ _ n => n
 
-instance : Inhabited CSource := ⟨.cte 0 0 0 false false #[] #[]⟩
+public instance : Inhabited CSource := ⟨.cte 0 0 0 false false #[] #[]⟩
 instance : Inhabited CSel := ⟨.mk #[] #[] #[] #[] none none 0⟩
 
 
@@ -156,7 +158,7 @@ cheapest order of loops (wherePathSolver), in sqlite's LogEst units (about 10·l
 namespace Where
 
 /-- sqlite3LogEst: about 10·log2 x. -/
-def logEst (x : Nat) : Int :=
+public def logEst (x : Nat) : Int :=
   let a : Array Int := #[0, 2, 3, 5, 6, 7, 8, 9]
   if x < 2 then 0
   else if x < 8 then
@@ -176,39 +178,39 @@ def logEstAdd (a b : Int) : Int :=
 def estLog (n : Int) : Int := if n ≤ 10 then 0 else logEst n.toNat - 33
 
 /-- sqlite's WO_* operator bits. -/
-def woIn : Nat := 0x1
-def woEq : Nat := 0x2
-def woLt : Nat := 0x4
-def woLe : Nat := 0x8
-def woGt : Nat := 0x10
-def woGe : Nat := 0x20
-def woIs : Nat := 0x80
-def woIsNull : Nat := 0x100
-def woEquiv : Nat := 0x800
+public def woIn : Nat := 0x1
+public def woEq : Nat := 0x2
+public def woLt : Nat := 0x4
+public def woLe : Nat := 0x8
+public def woGt : Nat := 0x10
+public def woGe : Nat := 0x20
+public def woIs : Nat := 0x80
+public def woIsNull : Nat := 0x100
+public def woEquiv : Nat := 0x800
 
 /-- sqlite's WHERE_* loop flags. -/
-def fColEq : Nat := 0x1
-def fColRange : Nat := 0x2
-def fColIn : Nat := 0x4
+public def fColEq : Nat := 0x1
+public def fColRange : Nat := 0x2
+public def fColIn : Nat := 0x4
 def fColNull : Nat := 0x8
 def fConstraint : Nat := 0xf
 def fTop : Nat := 0x10
 def fBtm : Nat := 0x20
 def fIdxOnly : Nat := 0x40
-def fIpk : Nat := 0x100
-def fIndexed : Nat := 0x200
+public def fIpk : Nat := 0x100
+public def fIndexed : Nat := 0x200
 def fVtab : Nat := 0x400
 def fOneRow : Nat := 0x1000
-def fAuto : Nat := 0x4000
+public def fAuto : Nat := 0x4000
 
-def hasAny (m b : Nat) : Bool := m &&& b != 0
-def subset (a b : Nat) : Bool := a &&& b == a
-def bit (i : Nat) : Nat := 1 <<< i
-def clear (m b : Nat) : Nat := m - (m &&& b)
+public def hasAny (m b : Nat) : Bool := m &&& b != 0
+public def subset (a b : Nat) : Bool := a &&& b == a
+public def bit (i : Nat) : Nat := 1 <<< i
+public def clear (m b : Nat) : Nat := m - (m &&& b)
 
 /-- A WHERE term (whereexpr.c's WhereTerm): a conjunct of the WHERE and ON clauses, or a virtual term derived from one
 (the other orientation of a comparison between columns, a BETWEEN's bounds). Item masks have bit i for FROM item i. -/
-structure Term where
+public structure Term where
   /-- the FROM item and column (-1: the rowid) the term constrains; none: no index can use it -/
   left : Option (Nat × Int) := none
   /-- WO_* bits -/
@@ -241,7 +243,7 @@ structure Term where
 
 /-- An index of a FROM item as the planner reads it: all its columns (the key columns, then the rowid, -1, or a WITHOUT
 ROWID table's primary key columns), their collations and directions, and sqlite's row estimates. -/
-structure Idx where
+public structure Idx where
   cols : Array Int
   nKeyCol : Nat
   colls : Array Collation
@@ -260,7 +262,7 @@ structure Idx where
   deriving Inhabited
 
 /-- A FROM item. -/
-structure Item where
+public structure Item where
   nRow : Int := 200
   szTabRow : Int := 1
   /-- sqlite's probe list: the rowid first (when there is one), then the indexes, newest first -/
@@ -285,7 +287,7 @@ structure Item where
   deriving Inhabited
 
 /-- An ORDER BY, GROUP BY or DISTINCT term. -/
-structure OB where
+public structure OB where
   col : Option (Nat × Int) := none
   desc : Bool := false
   coll : Collation := .binary
@@ -296,12 +298,12 @@ structure OB where
   bigNull : Bool := false
   deriving Inhabited
 
-inductive ObKind where
+public inductive ObKind where
   | order | groupBy | distinctBy
   deriving BEq, Inhabited
 
 /-- A query to plan. -/
-structure Query where
+public structure Query where
   items : Array Item
   terms : Array Term
   /-- the terms before the first virtual one -/
@@ -318,7 +320,7 @@ structure Query where
   deriving Inhabited
 
 /-- A WhereLoop: one way to read FROM item `item`. -/
-structure Loop where
+public structure Loop where
   item : Nat
   sortIdx : Nat := 0
   prereq : Nat := 0
@@ -499,7 +501,7 @@ def addBtreeIndex (q : Query) (it pi : Nat) (nw : Loop) (nInMul : Int) (ls : Arr
       else ls) ls
 
 /-- termCanDriveIndex: an equality an automatic index on item `it` can be built for. -/
-def canDriveIndex (q : Query) (t : Term) (it : Nat) : Bool :=
+public def canDriveIndex (q : Query) (t : Term) (it : Nat) : Bool :=
   let item := q.items.getD it default
   match t.left with
   | some (i, c) =>
@@ -554,7 +556,7 @@ def addBtree (q : Query) (it : Nat) (mPrereq : Nat) (rightJoin : Bool) (ls : Arr
 
 /-- whereLoopAddAll: every item's loops; an outer join's item, a CROSS JOIN's, or one after a RIGHT JOIN must follow the
 items before it. -/
-def addAll (q : Query) : Array Loop :=
+public def addAll (q : Query) : Array Loop :=
   let rightJoin := q.items.any (·.right)
   let (ls, _, _, _, _) := q.items.zipIdx.foldl (fun (st : Array Loop × Nat × Nat × Bool × Bool) (item, it) =>
     let (ls, mPrereq, mPrior, firstPastRJ, hasRCJ) := st
@@ -778,7 +780,7 @@ def solve (q : Query) (ls : Array Loop) (nRowEst : Int) : Option Path := Id.run 
 
 /-- The plan: each level's loop (in join order), the levels read backwards, how many ORDER BY terms the order gives,
 and the estimated output rows. -/
-structure Plan where
+public structure Plan where
   loops : Array Loop := #[]
   rev : Nat := 0
   nOBSat : Int := 0
@@ -786,7 +788,7 @@ structure Plan where
   deriving Inhabited
 
 /-- whereShortCut: one table found through its rowid or a unique index, by equalities on constants. -/
-def shortCut (q : Query) : Option Loop :=
+public def shortCut (q : Query) : Option Loop :=
   let item := q.items.getD 0 default
   if item.vtab.isSome then none else
   let firstConst (cs : Array Nat) : Option Nat := cs.find? fun ti => (q.terms.getD ti default).prereqRight == 0
@@ -816,10 +818,10 @@ def interstage (ls : Array Loop) (path : Array Loop) : Array Loop := Id.run do
   return ls
 
 /-- The plan whereShortCut gives: loop `l` alone. -/
-def onePlan (q : Query) (l : Loop) : Plan := { loops := #[l], nOBSat := q.ob.size, nRowOut := 1 }
+public def onePlan (q : Query) (l : Loop) : Plan := { loops := #[l], nOBSat := q.ob.size, nRowOut := 1 }
 
 /-- sqlite3WhereBegin's planning without whereShortCut: every loop (whereLoopAddAll), then the solver. -/
-def fullPlan (q : Query) : Plan := Id.run do
+public def fullPlan (q : Query) : Plan := Id.run do
   if q.items.isEmpty then return {}
   let ls := addAll q
   let some p1 := solve q ls 0 | return {}
@@ -842,7 +844,7 @@ def fullPlan (q : Query) : Plan := Id.run do
   return { loops, rev, nOBSat, nRowOut := p.nRow - (if q.wantDistinct then 30 else 0) }
 
 /-- sqlite3WhereBegin's planning: the loops in join order. -/
-def plan (q : Query) : Plan :=
+public def plan (q : Query) : Plan :=
   match (if q.items.size == 1 then shortCut q else none) with
   | some l => onePlan q l
   | none => fullPlan q

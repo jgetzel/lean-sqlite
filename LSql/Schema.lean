@@ -1,8 +1,14 @@
-import LSql.Ast
-import LSql.Func
-import LSql.Pager
+module
+
+public import LSql.Ast
+public import LSql.Func
+public import LSql.Pager
 import LSql.Lex
+public import LSql.Compare
 /-! The schema: tables, indexes and views, as sqlite_schema describes them (fileformat2.html §2.6). -/
+
+public section
+
 namespace LSql
 
 /-- sqlite compares identifiers case-insensitively (ASCII). -/
@@ -35,7 +41,7 @@ def castV (aff : Aff) (v : Value) : Value :=
     | .blob | .none => .blob v.toBytes
 
 /-- Unary minus of a constant: text and blobs read as numbers; the smallest Int64 negates to a real. -/
-def negConst : Value → Value
+private def negConst : Value → Value
   | .null => .null
   | .int i => if i == Int64.minValue then .real (-i.toFloat) else .int (-i)
   | .real f => .real (-f)
@@ -207,7 +213,7 @@ def splitQual (n : String) : Option Bool × String :=
   else (none, n)
 
 /-- Looks a name up: in the schema it is qualified with, else temp first (a temp object hides a main one). -/
-def lookup (xs : Array α) (name : α → String) (temp : α → Bool) (n : String) : Option α :=
+private def lookup (xs : Array α) (name : α → String) (temp : α → Bool) (n : String) : Option α :=
   match splitQual n with
   | (some tq, b) => xs.find? fun x => temp x == tq && nameEq (name x) b
   | (none, b) => (xs.find? fun x => temp x && nameEq (name x) b).orElse fun _ => xs.find? fun x => nameEq (name x) b

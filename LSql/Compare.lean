@@ -1,5 +1,13 @@
+module
+
 import LSql.Record
+public import LSql.Value
+import LSql.Text
+import LSql.Bytes
 /-! sqlite's value ordering (datatype3.html §4.1, vdbeaux.c sqlite3MemCompare) and collations, on values and on records. -/
+
+public section
+
 namespace LSql
 
 inductive Collation where
@@ -14,7 +22,7 @@ def Collation.ofName? (s : String) : Option Collation :=
   | _ => none
 
 /-- Exact comparison of an integer and a real (vdbeaux.c sqlite3IntFloatCompare); NaN compares below every integer. -/
-def cmpIntReal (i : Int64) (r : Float) : Ordering :=
+private def cmpIntReal (i : Int64) (r : Float) : Ordering :=
   if r.isNaN then .gt
   else if r < -9223372036854775808.0 then .gt
   else if r >= 9223372036854775808.0 then .lt
@@ -25,13 +33,13 @@ def cmpIntReal (i : Int64) (r : Float) : Ordering :=
       let f := r - y.toFloat
       if f > 0 then .lt else if f < 0 then .gt else .eq
 
-@[inline] def cmpFloat (a b : Float) : Ordering :=
+@[inline] private def cmpFloat (a b : Float) : Ordering :=
   if a < b then .lt else if a > b then .gt else .eq
 
 @[inline] def foldCase (c : UInt8) : UInt8 := if c ≥ 65 && c ≤ 90 then c + 32 else c
 
 /-- Compares bytes `a[ai, ai+an)` and `b[bi, bi+bn)` under a collation (memcmp order; NOCASE folds ASCII; RTRIM ignores trailing spaces). -/
-def cmpBytes (coll : Collation) (a : ByteArray) (ai an : Nat) (b : ByteArray) (bi bn : Nat) : Ordering :=
+private def cmpBytes (coll : Collation) (a : ByteArray) (ai an : Nat) (b : ByteArray) (bi bn : Nat) : Ordering :=
   let n := min an bn
   match go 0 n with
   | .eq =>
@@ -54,7 +62,7 @@ where
     | f+1 => rd c i == 32 && allSpaces c (i+1) f
 
 /-- Compares two strings' UTF-8 bytes in place under a collation (an escaped byte compares as the raw byte). -/
-def cmpStrings (coll : Collation) (a b : String) : Ordering :=
+private def cmpStrings (coll : Collation) (a b : String) : Ordering :=
   let an := a.utf8ByteSize
   let bn := b.utf8ByteSize
   match go 0 (min an bn) with
@@ -143,7 +151,7 @@ where
 
 /-- Compares `a`'s bytes `[ai, ai+an)` with a string's UTF-8 bytes in place under a collation (a string with an escaped byte
 is compared by its raw bytes). -/
-def cmpBytesString (coll : Collation) (a : ByteArray) (ai an : Nat) (s : String) : Ordering :=
+private def cmpBytesString (coll : Collation) (a : ByteArray) (ai an : Nat) (s : String) : Ordering :=
   let bn := s.utf8ByteSize
   match go 0 (min an bn) with
   | .eq =>

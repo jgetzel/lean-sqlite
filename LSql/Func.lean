@@ -1,8 +1,15 @@
-import LSql.Num
+module
+
+public import LSql.Num
 import LSql.Compare
-import LSql.Ast
+public import LSql.Ast
+import LSql.Text
+import LSql.Bytes
 /-! Value semantics: affinity (datatype3.html §3), text conversion, arithmetic (vdbe.c OP_Add..), truth, LIKE and GLOB
 (func.c patternCompare), and the scalar SQL functions (func.c, the math functions of func.c's SQLITE_ENABLE_MATH_FUNCTIONS). -/
+
+public section
+
 namespace LSql
 
 /-- Column affinity, and an expression's (`none`: no affinity). -/
@@ -42,7 +49,7 @@ def toBytes : Value → ByteArray
   | v => v.toText.toUTF8
 
 /-- A real that is an integer (and fits) becomes an integer: what NUMERIC and INTEGER affinity do to reals. -/
-def realToIntIfExact (f : Float) : Value :=
+private def realToIntIfExact (f : Float) : Value :=
   if f > -9223372036854775808.0 && f < 9223372036854775808.0 then
     let i := f.toInt64
     if i.toFloat == f then .int i else .real f
@@ -163,7 +170,7 @@ def negV : Value → Value
 /-! ## LIKE and GLOB (func.c patternCompare), on bytes; LIKE folds ASCII case only, as sqlite's default. -/
 
 /-- Bytes of the character starting at `i` (sqlite's READ_UTF8): a lead byte (>= 0xC0) and the continuation bytes after it; any other byte alone. -/
-@[inline] def charLen (b : ByteArray) (i : Nat) : Nat :=
+@[inline] private def charLen (b : ByteArray) (i : Nat) : Nat :=
   if rd b i < 0xC0 then 1 else 1 + charConts b (i + 1) (b.size + 1)
 where
   charConts (b : ByteArray) (j : Nat) : Nat → Nat
@@ -171,7 +178,7 @@ where
     | f+1 => if j < b.size && rd b j &&& 0xC0 == 0x80 then 1 + charConts b (j + 1) f else 0
 
 /-- Whether `n` bytes of `a` at `i` equal those of `b` at `j` (ASCII case folded when `fold`). -/
-def bytesEq (a : ByteArray) (i : Nat) (b : ByteArray) (j : Nat) (fold : Bool) : Nat → Bool
+private def bytesEq (a : ByteArray) (i : Nat) (b : ByteArray) (j : Nat) (fold : Bool) : Nat → Bool
   | 0 => true
   | n+1 =>
     let x := rd a i
@@ -180,7 +187,7 @@ def bytesEq (a : ByteArray) (i : Nat) (b : ByteArray) (j : Nat) (fold : Bool) : 
 
 /-- How a LIKE match ended: `abort` when the string ran out while the pattern still needed characters, so no later
 start of an enclosing `%` can match either (sqlite's NOWILDCARDMATCH). -/
-inductive Like where
+private inductive Like where
   | yes | no | abort
   deriving BEq
 
@@ -247,7 +254,7 @@ where
   termination_by k fuel => (fuel, k)
 
 /-- The code point of the UTF-8 character at `i`. -/
-def codeAt (b : ByteArray) (i : Nat) : Nat :=
+private def codeAt (b : ByteArray) (i : Nat) : Nat :=
   let c := (rd b i).toNat
   match charLen b i with
   | 1 => c
@@ -307,7 +314,7 @@ where
 
 /-! ## Scalar functions -/
 
-def hexDigit (n : Nat) : Char := "0123456789ABCDEF".toList.getD n '0'
+private def hexDigit (n : Nat) : Char := "0123456789ABCDEF".toList.getD n '0'
 
 def hexOf (b : ByteArray) : String :=
   b.foldl (fun s c => (s.push (hexDigit (c.toNat / 16))).push (hexDigit (c.toNat % 16))) ""
@@ -322,7 +329,7 @@ def quoteV : Value → String
 
 /-- The characters of a string as sqlite counts them (SQLITE_SKIP_UTF8): a byte >= 0x80 (a valid non-ASCII char, or an escaped
 byte) takes the escaped continuation bytes (0x80..0xBF) that follow it. -/
-def charGroups (s : String) : Array String :=
+private def charGroups (s : String) : Array String :=
   s.foldl (fun acc c =>
     match acc.back? with
     | some g => if isEscChar c && escByte c < 0xC0 && 0x80 ≤ g.front.val then acc.pop.push (g.push c) else acc.push (String.singleton c)

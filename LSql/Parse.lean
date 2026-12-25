@@ -1,12 +1,14 @@
-import LSql.Ast
-import LSql.Lex
+module
+
+public import LSql.Ast
+public import LSql.Lex
 /-! The SQL parser: recursive descent over the tokens of LSql.Lex, producing LSql.Ast. Precedence follows parse.y's %left table;
 keywords usable as identifiers follow %fallback ID. Every recursive function is fuel-bounded (fuel = 8 * input bytes + 64, more than
 the call depth any input can reach), so none is partial. -/
 namespace LSql.Parse
 open LSql LSql.Lex
 
-structure ParseError where
+public structure ParseError where
   /-- sqlite's message text. -/
   msg : String
   /-- Byte offset of the offending token. -/
@@ -84,7 +86,7 @@ def unquoteFrom (src : String) (q : UInt8) (e : Nat) (i : Nat) (acc : String) : 
     if j >= e then acc ++ sub src i e
     else unquoteFrom src q e (j + 2) (acc ++ sub src i (j + 1)) f
 
-def nameOf (src : String) (t : Token) : String :=
+public def nameOf (src : String) (t : Token) : String :=
   match byteAt src t.s with
   | 34 | 96 | 39 =>
     let s := t.s + 1
@@ -94,7 +96,7 @@ def nameOf (src : String) (t : Token) : String :=
   | 91 => sub src (t.s + 1) (t.e - 1)
   | _ => sub src t.s t.e
 
-def isIdKind (k : TK) : Bool := k == .id || k == .qid || k == .dqid || k.isFallback
+public def isIdKind (k : TK) : Bool := k == .id || k == .qid || k == .dqid || k.isFallback
 def isNmKind (k : TK) : Bool := isIdKind k || k == .str || k.isJoinKw
 
 def parseNm : P String := fun st =>
@@ -1936,7 +1938,7 @@ def skipSemis (src : String) (pos : Nat) : Nat → Token
 
 /-- Parses the first statement of `src` from byte offset `pos`: skips whitespace, comments and empty statements (`;`); `none` when
 nothing else is left. On success: the statement and the byte offset just after its terminating `;` (or the end of input). -/
-def parseNext (src : String) (pos : Nat) : Except ParseError (Option (Stmt × Nat)) :=
+public def parseNext (src : String) (pos : Nat) : Except ParseError (Option (Stmt × Nat)) :=
   let t := skipSemis src pos (src.utf8ByteSize + 1)
   if t.kind == .eof then .ok none
   else if t.kind == .illegal then .error ⟨s!"unrecognized token: \"{sub src t.s t.e}\"", t.s⟩
@@ -1955,6 +1957,6 @@ def parseNext (src : String) (pos : Nat) : Except ParseError (Option (Stmt × Na
     | .error e => .error e
 
 /-- The shell's line_is_complete: true when the text's last token (ignoring whitespace and comments) is `;`. -/
-def isComplete (src : String) : Bool := LSql.Lex.isComplete src
+public def isComplete (src : String) : Bool := LSql.Lex.isComplete src
 
 end LSql.Parse

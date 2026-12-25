@@ -1,5 +1,7 @@
+module
+
 import LSql.Text
-import LSql.Value
+public import LSql.Value
 
 /-! sqlite's number and text conversions (util.c, vdbemem.c, vdbe.c, printf.c, func.c), following
 sqlite 3.54: floating point text through sqlite3FpDecode / sqlite3Fp10Convert2, integer text through
@@ -13,13 +15,13 @@ open LSql
 /-! ### Byte helpers -/
 
 /-- The byte at index i, or 0 past the end (a C string's terminator). -/
-@[inline] def byteAt (b : ByteArray) (i : Nat) : UInt8 :=
+@[inline] public def byteAt (b : ByteArray) (i : Nat) : UInt8 :=
   if h : i < b.size then b[i] else 0
 
 /-- sqlite3Isspace: tab, newline, vertical tab, form feed, carriage return and space. -/
-@[inline] def isSpace (c : UInt8) : Bool := c == 32 || (9 ≤ c && c ≤ 13)
+@[inline] public def isSpace (c : UInt8) : Bool := c == 32 || (9 ≤ c && c ≤ 13)
 
-@[inline] def isDigit (c : UInt8) : Bool := 48 ≤ c && c ≤ 57
+@[inline] public def isDigit (c : UInt8) : Bool := 48 ≤ c && c ≤ 57
 
 /-- Index of the first NUL byte (or the size). -/
 def nulIndex (b : ByteArray) : Nat := go 0 b.size
@@ -29,12 +31,12 @@ where
     | fuel + 1 => if h : i < b.size then (if b[i] == 0 then i else go (i + 1) fuel) else i
 
 /-- The bytes before the first NUL: a C string view. -/
-def cstr (b : ByteArray) : ByteArray :=
+public def cstr (b : ByteArray) : ByteArray :=
   let n := nulIndex b
   if n == b.size then b else b.extract 0 n
 
 /-- n copies of byte c. -/
-def bytesRepeat (c : UInt8) (n : Nat) : ByteArray :=
+public def bytesRepeat (c : UInt8) (n : Nat) : ByteArray :=
   if n == 0 then ByteArray.empty else go (ByteArray.empty.push c) 70
 where
   go (r : ByteArray) : Nat → ByteArray
@@ -42,7 +44,7 @@ where
     | fuel + 1 => if r.size >= n then r.extract 0 n else go (r ++ r.extract 0 (min r.size (n - r.size))) fuel
 
 /-- Bytes to a String; bytes that are not valid UTF-8 (after a byte-precision cut in printf) are escaped bytes (see `textOfBytes`). -/
-def bytesToString (b : ByteArray) : String := textOfBytes b
+public def bytesToString (b : ByteArray) : String := textOfBytes b
 
 /-! ### 64-bit multiply and powers of ten (util.c) -/
 
@@ -105,7 +107,7 @@ def powerOfTen (p : Int) : UInt64 × UInt32 :=
       else (x, lo)
 
 /-- Positive infinity. -/
-def posInf : Float := Float.ofBits 0x7ff0000000000000
+public def posInf : Float := Float.ofBits 0x7ff0000000000000
 
 /-- sqlite3Fp2Convert10: m * 2^e as d * 10^p with about n significant digits in d. -/
 def fp2Convert10 (m : UInt64) (e : Int) (n : Nat) : UInt64 × Int :=
@@ -232,12 +234,12 @@ def fpDecode (r0 : Float) (iRound0 : Int) (mxRound : Nat) : FpDecode :=
 /-! ### Float rendering (printf.c etFLOAT / etEXP / etGENERIC) -/
 
 /-- Which of %f, %e, %g. -/
-inductive FKind where
+public inductive FKind where
   | float | exp | generic
   deriving DecidableEq
 
 /-- printf flags that matter to floating point conversions. prefixCh is '+', ' ' or 0. -/
-structure FFlags where
+public structure FFlags where
   left : Bool := false
   prefixCh : UInt8 := 0
   alt : Bool := false
@@ -329,7 +331,7 @@ private def renderNormal (kind : FKind) (upper : Bool) (precision2 iRound : Int)
 
 /-- One %f / %e / %g conversion of printf.c (precision < 0 means the default 6), including the field
 width. upper selects E and G. -/
-def renderFloat (r : Float) (kind : FKind) (upper : Bool) (precision0 : Int) (fl : FFlags) (width : Int) :
+public def renderFloat (r : Float) (kind : FKind) (upper : Bool) (precision0 : Int) (fl : FFlags) (width : Int) :
     ByteArray :=
   let precision1 : Int := if precision0 < 0 then 6 else min precision0 100000000
   let precision2 : Int := if kind == .generic && precision1 == 0 then 1 else precision1
@@ -365,27 +367,27 @@ private def decDigitsB : Nat → UInt64 → ByteArray → ByteArray
     else (decDigitsB fuel (x / 10) s).push ((x % 10).toUInt8 + 48)
 
 /-- sqlite3Int64ToText, Int64 minimum included. -/
-def int64ToText (i : Int64) : String :=
+public def int64ToText (i : Int64) : String :=
   if i < 0 then decDigits 21 (0 - i.toUInt64) "-" else decDigits 21 i.toUInt64 ""
 
 /-- int64ToText as ASCII bytes. -/
-def int64ToBytes (i : Int64) : ByteArray :=
+public def int64ToBytes (i : Int64) : ByteArray :=
   if i < 0 then decDigitsB 21 (0 - i.toUInt64) (ByteArray.empty.push 45) else decDigitsB 21 i.toUInt64 ByteArray.empty
 
 /-- A REAL as text exactly as sqlite renders it: "%!.17g" (vdbeMemRenderNum). Whole numbers below 1e15
 take a shortcut: their digits are the integer's digits. -/
-def fmtRealBytes (f : Float) : ByteArray :=
+public def fmtRealBytes (f : Float) : ByteArray :=
   if f == f.floor && f.abs < 1000000000000000.0 then
     if f == 0.0 then "0.0".toUTF8 else (int64ToBytes f.toInt64).append ".0".toUTF8
   else renderFloat f .generic false 17 { alt2 := true } 0
 
 /-- A REAL as text exactly as sqlite renders it: "%!.17g" (vdbeMemRenderNum). -/
-def fmtReal (f : Float) : String := bytesToString (fmtRealBytes f)
+public def fmtReal (f : Float) : String := bytesToString (fmtRealBytes f)
 
 /-! ### Text to numbers (sqlite3AtoF, sqlite3Atoi64) -/
 
 /-- How much of the input sqlite3AtoF accepted. -/
-inductive AtoFKind where
+public inductive AtoFKind where
   /-- No prefix of the input is a number (return code 0). -/
   | invalid
   /-- A prefix is a number, followed by other text (return code below 0). -/
@@ -396,13 +398,13 @@ inductive AtoFKind where
 
 /-- Result of sqlite3AtoF. flags is sqlite's mState: 1 digit seen, 2 has a decimal point or exponent
 (not an integer), 4 exactly zero, 8 more than about 19 significant digits. -/
-structure AtoFResult where
+public structure AtoFResult where
   value : Float
   kind : AtoFKind
   flags : UInt8
 
 /-- sqlite3AtoF's int return code. -/
-def AtoFResult.rc (r : AtoFResult) : Int :=
+public def AtoFResult.rc (r : AtoFResult) : Int :=
   match r.kind with
   | .invalid => 0
   | .trailing => r.flags.toNat - 16
@@ -456,7 +458,7 @@ private def expDigits (b : ByteArray) : Nat → Nat → UInt64 → Nat × UInt64
 
 /-- sqlite3AtoF on the bytes of a (C) string: reading stops at the first NUL or the end.
 This is the 3.54 behaviour: the text "Inf" is not a number. -/
-def atoFBytes (b : ByteArray) : AtoFResult :=
+public def atoFBytes (b : ByteArray) : AtoFResult :=
   let n := b.size + 1
   let i0 := skipSpaces b 0 n
   let c0 := byteAt b i0
@@ -503,7 +505,7 @@ def atoF (s : String) : AtoFResult := atoFBytes s.toUTF8
 /-- Result of sqlite3Atoi64: the (saturated) value and the return code:
 -1 no digits at all, 0 the whole text is an integer that fits, 1 an integer followed by other text,
 2 too large (value saturated), 3 exactly 9223372036854775808 (value saturated). -/
-structure Atoi64Result where
+public structure Atoi64Result where
   value : Int64
   rc : Int
 
@@ -537,7 +539,7 @@ private def cmp2pow63 (b : ByteArray) (i : Nat) : Ordering :=
   go 0 19
 
 /-- sqlite3Atoi64 on bytes (length based: NUL bytes are not special). -/
-def atoi64Bytes (b : ByteArray) : Atoi64Result :=
+public def atoi64Bytes (b : ByteArray) : Atoi64Result :=
   let n := b.size
   let i0 := skipSp b 0 n
   let c0 := byteAt b i0
@@ -560,7 +562,7 @@ def atoi64Bytes (b : ByteArray) : Atoi64Result :=
     if j == .gt then ⟨sat, 2⟩ else ⟨sat, if neg then rc0 else 3⟩
 
 /-- sqlite3Atoi64 on text. -/
-def atoi64 (s : String) : Atoi64Result := atoi64Bytes s.toUTF8
+public def atoi64 (s : String) : Atoi64Result := atoi64Bytes s.toUTF8
 
 /-! ### Numeric conversions of values -/
 
@@ -571,7 +573,7 @@ def realToI64 (r : Float) : Int64 :=
   else r.toInt64
 
 /-- sqlite3RealSameAsInt: r is exactly the small integer i. -/
-def realSameAsInt (r : Float) (i : Int64) : Bool :=
+public def realSameAsInt (r : Float) (i : Int64) : Bool :=
   r == 0.0 || (r.toBits == i.toFloat.toBits && i >= -2251799813685248 && i < 2251799813685248)
 
 /-- sqlite3VdbeIntegerAffinity(bFromText = 1): a REAL that read from text becomes an INTEGER when
@@ -597,7 +599,7 @@ def bytesToNumeric? (b : ByteArray) : Option Value :=
 
 /-- NUMERIC/INTEGER affinity on text: '12' and ' 7 ' and '1e2' and '3.0' become integers, '3.5' a real,
 '0x10' and 'abc' stay text (none). -/
-def textToNumeric? (s : String) : Option Value := bytesToNumeric? s.toUTF8
+public def textToNumeric? (s : String) : Option Value := bytesToNumeric? s.toUTF8
 
 /-- REAL affinity on text: the number as a double. -/
 def textToReal? (s : String) : Option Float :=
@@ -616,7 +618,7 @@ def valueBytes : Value → Option ByteArray
 
 /-- CAST(v AS INTEGER) / sqlite3VdbeIntValue: reals saturate and truncate, text and blobs use the
 integer prefix (sqlite3Atoi64: '12abc' is 12, '1e3' is 1). NULL is 0. -/
-def castToInt : Value → Int64
+public def castToInt : Value → Int64
   | .null => 0
   | .int i => i
   | .real f => realToI64 f
@@ -624,7 +626,7 @@ def castToInt : Value → Int64
   | .blob b => (atoi64Bytes b).value
 
 /-- CAST(v AS REAL) / sqlite3VdbeRealValue: text and blobs use the longest numeric prefix. NULL is 0.0. -/
-def castToReal : Value → Float
+public def castToReal : Value → Float
   | .null => 0.0
   | .int i => i.toFloat
   | .real f => f
@@ -641,7 +643,7 @@ def numerifyBytes (b : ByteArray) : Value :=
   else .real a.value
 
 /-- CAST(v AS NUMERIC). NULL stays NULL. -/
-def castToNumeric : Value → Value
+public def castToNumeric : Value → Value
   | .null => .null
   | .int i => .int i
   | .real f => .real f
@@ -659,7 +661,7 @@ def arithBytes (b : ByteArray) : Value :=
 
 /-- The number a value is in arithmetic (OP_Add and friends): text '12abc' is 12, 'abc' is 0, '1.5x' is
 1.5, '3.0' is the REAL 3.0, blobs are read as text; INTEGER and REAL are unchanged and NULL stays NULL. -/
-def numericValue : Value → Value
+public def numericValue : Value → Value
   | .null => .null
   | .int i => .int i
   | .real f => .real f
@@ -679,17 +681,17 @@ def compareIntReal (i : Int64) (r : Float) : Ordering :=
 /-! ### Integer arithmetic (OP_Add, OP_Subtract, OP_Multiply, OP_Divide, OP_Remainder) -/
 
 /-- a + b, none on overflow (the VDBE then adds as REAL). -/
-def addInt? (a b : Int64) : Option Int64 :=
+public def addInt? (a b : Int64) : Option Int64 :=
   let r := a + b
   if ((a ^^^ r) &&& (b ^^^ r)) < 0 then none else some r
 
 /-- a - b, none on overflow (the VDBE then subtracts as REAL). -/
-def subInt? (a b : Int64) : Option Int64 :=
+public def subInt? (a b : Int64) : Option Int64 :=
   let r := a - b
   if ((a ^^^ b) &&& (a ^^^ r)) < 0 then none else some r
 
 /-- a * b, none on overflow (the VDBE then multiplies as REAL). -/
-def mulInt? (a b : Int64) : Option Int64 :=
+public def mulInt? (a b : Int64) : Option Int64 :=
   if a == 0 || b == 0 then some 0
   else if (a == -1 && b == Int64.minValue) || (b == -1 && a == Int64.minValue) then none
   else
@@ -699,14 +701,14 @@ def mulInt? (a b : Int64) : Option Int64 :=
 /-- a / b truncating toward zero. none in two cases the caller tells apart by testing b: b = 0 gives NULL
 (arithmetic_result_is_null); Int64 minimum / -1 overflows and the VDBE then divides as REAL (the REAL
 quotient 9.2233720368547758e+18). -/
-def divInt? (a b : Int64) : Option Int64 :=
+public def divInt? (a b : Int64) : Option Int64 :=
   if b == 0 then none
   else if a == Int64.minValue && b == -1 then none
   else some (a / b)
 
 /-- a % b with the sign of a (C semantics). none only for b = 0 (NULL); b = -1 gives 0 (sqlite maps the
 divisor -1 to 1 to dodge the overflow). -/
-def remInt? (a b : Int64) : Option Int64 :=
+public def remInt? (a b : Int64) : Option Int64 :=
   if b == 0 then none
   else if b == -1 then some 0
   else some (a % b)
@@ -716,7 +718,7 @@ def remInt? (a b : Int64) : Option Int64 :=
 /-- func.c roundFunc on a non-NULL x: n is clamped to 0..30. Values beyond 2^52 have no fraction and are
 returned unchanged; n = 0 adds or subtracts 0.5 and truncates (so 0.49999999999999994 rounds to 1.0,
 as sqlite 3.54 does); otherwise x is rendered with "%#!.*f" and read back with sqlite3AtoF. -/
-def roundReal (x : Float) (n : Int) : Float :=
+public def roundReal (x : Float) (n : Int) : Float :=
   let n := if n > 30 then 30 else if n < 0 then 0 else n
   if x < -4503599627370496.0 || x > 4503599627370496.0 then x
   else if n == 0 then (if x >= 0.0 then (x + 0.5).toInt64.toFloat else (x - 0.5).toInt64.toFloat)
@@ -1058,14 +1060,14 @@ private def pfLoop (f : ByteArray) (args : Array Value) : Nat → Nat → ByteAr
 the result would exceed maxLength (sqlite raises "string or blob too big"). Arguments are coerced as
 func.c does (integer: Atoi64 prefix or saturating truncation; double: AtoF prefix; text: the value's
 text); missing arguments read as 0, 0.0 and NULL. -/
-def printfBytes? (fmt : ByteArray) (args : Array Value) : Option ByteArray :=
+public def printfBytes? (fmt : ByteArray) (args : Array Value) : Option ByteArray :=
   let f := cstr fmt
   pfLoop f args (f.size + 1) 0 ByteArray.empty 0
 
 /-- sqlite's printf()/format() SQL function. The result is empty when sqlite would raise "string or blob too
 big". A byte-precision cut of a multi-byte character (%.1s without the ! flag) gives bytes that are not
 UTF-8; they are escaped bytes here. -/
-def printf (fmt : String) (args : List Value) : String :=
+public def printf (fmt : String) (args : List Value) : String :=
   match printfBytes? fmt.toUTF8 args.toArray with
   | some b => bytesToString b
   | none => ""

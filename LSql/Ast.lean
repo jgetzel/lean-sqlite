@@ -1,6 +1,11 @@
-import LSql.Value
+module
+
+public import LSql.Value
 /-! The SQL abstract syntax the parser produces and the executor runs (sqlite's lang_*.html, the subset lean-sqlite supports).
 Names are kept as written; the executor compares them case-insensitively, as sqlite does. -/
+
+public section
+
 namespace LSql
 
 inductive FrameUnits where
@@ -149,7 +154,7 @@ inductive Select where
       (limit : Option Expr) (offset : Option Expr)
 end
 
-instance : Inhabited Expr := ⟨.lit .null⟩
+private instance : Inhabited Expr := ⟨.lit .null⟩
 instance : Inhabited Core := ⟨.values []⟩
 instance : Inhabited Select := ⟨.mk false [] default [] [] none none⟩
 

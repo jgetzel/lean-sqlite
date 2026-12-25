@@ -1,4 +1,7 @@
-import LSql.Num
+module
+
+import all LSql.Num
+meta import all LSql.Num
 
 /-! Tests for LSql.Num. Every expected value was produced by the real sqlite3 3.54.0 (random and edge
 inputs, compared one by one before being frozen here); the few return-code checks marked as derived

@@ -1,7 +1,12 @@
+module
+
 import LSql.Bytes
 import LSql.Text
-import LSql.Value
+public import LSql.Value
 /-! sqlite's record format (fileformat2.html §2.1): a varint header size, one serial type per column, then the bodies. -/
+
+public section
+
 namespace LSql
 
 /-- Serial type and body length of a value. -/

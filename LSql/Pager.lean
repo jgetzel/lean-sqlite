@@ -1,27 +1,29 @@
-import LSql.Bytes
+module
+
+public import LSql.Bytes
 import LSql.Record
 /-! The pager: a database's pages decoded into b-tree nodes (fileformat2.html §1.3-1.6), the journals that undo a statement
 or a transaction, and the database file read whole and written back whole at commit. -/
 namespace LSql
 
-abbrev Pgno := UInt32
+public abbrev Pgno := UInt32
 
 /-- A cell's payload (a table row's record, or an index key) and the overflow pages holding what does not fit the page. -/
-structure Cell where
+public structure Cell where
   payload : ByteArray
   ovfl : Array Pgno := #[]
   /-- the bytes the cell takes on a leaf page, cell pointer excluded (computed when the cell is made) -/
   size : Nat := 0
   deriving Inhabited
 
-inductive TreeKind where
+public inductive TreeKind where
   | table | index
   deriving DecidableEq, Repr, Inhabited
 
 /-- A b-tree page. In an interior node `kids.size = keys.size + 1` (the last kid is the right child). A table tree keys its
 rows by rowid; an interior table key is the largest rowid of its left subtree. An index tree's interior keys are entries.
 A leaf's `used` is the bytes its cells take on the page, cell pointers included (`leafUsed` of its cells). -/
-inductive Node : TreeKind → Type where
+public inductive Node : TreeKind → Type where
   | tleaf (keys : Array Int64) (cells : Array Cell) (used : Nat) : Node .table
   | tinner (keys : Array Int64) (kids : Array Pgno) : Node .table
   | ileaf (cells : Array Cell) (used : Nat) : Node .index
@@ -30,7 +32,7 @@ inductive Node : TreeKind → Type where
 instance : Inhabited (Node .table) := ⟨.tleaf #[] #[] 0⟩
 instance : Inhabited (Node .index) := ⟨.ileaf #[] 0⟩
 
-inductive Page where
+public inductive Page where
   | table (n : Node .table)
   | index (n : Node .index)
   /-- part of a cell's overflow chain; its bytes are written from the owning cell -/
@@ -42,7 +44,7 @@ inductive Page where
   deriving Inhabited
 
 /-- Page geometry: the page size and the usable size (the page less its reserved bytes). -/
-structure Geo where
+public structure Geo where
   pageSize : Nat := 4096
   usable : Nat := 4096
   deriving Inhabited
@@ -60,11 +62,11 @@ def localSize (g : Geo) (k : TreeKind) (p : Nat) : Nat :=
   let kk := mn + (p - mn) % (g.usable - 4)
   if kk ≤ mx then kk else mn
 /-- Overflow pages a payload of `p` bytes needs. -/
-def ovflPages (g : Geo) (k : TreeKind) (p : Nat) : Nat :=
+public def ovflPages (g : Geo) (k : TreeKind) (p : Nat) : Nat :=
   let l := g.localSize k p
   if p ≤ l then 0 else (p - l + g.usable - 5) / (g.usable - 4)
 /-- Bytes of cell content available on page `pg` for a node with `hdr` header bytes. -/
-def room (g : Geo) (pg : Pgno) (leaf : Bool) : Nat :=
+public def room (g : Geo) (pg : Pgno) (leaf : Bool) : Nat :=
   g.usable - (if pg == 1 then 100 else 0) - (if leaf then 8 else 12)
 end Geo
 
@@ -74,24 +76,24 @@ end Geo
   varintLen p.toUInt64 + l + (if p > l then 4 else 0)
 
 /-- Bytes a cell takes on its page, cell pointer included (cells under 4 bytes are padded to 4, as sqlite allocates them). -/
-@[inline] def tleafCellSize (_g : Geo) (_rowid : Int64) (c : Cell) : Nat := c.size + 2
-@[inline] def tinnerCellSize (key : Int64) : Nat := 4 + varintLen key.toUInt64 + 2
-@[inline] def ileafCellSize (_g : Geo) (c : Cell) : Nat := c.size + 2
+@[inline] public def tleafCellSize (_g : Geo) (_rowid : Int64) (c : Cell) : Nat := c.size + 2
+@[inline] public def tinnerCellSize (key : Int64) : Nat := 4 + varintLen key.toUInt64 + 2
+@[inline] public def ileafCellSize (_g : Geo) (c : Cell) : Nat := c.size + 2
 /-- The bytes leaf cells take on their page, cell pointers included. -/
-def leafUsed (cells : Array Cell) : Nat := cells.foldl (fun n c => n + c.size + 2) 0
+public def leafUsed (cells : Array Cell) : Nat := cells.foldl (fun n c => n + c.size + 2) 0
 /-- (an over-estimate by at most 3 bytes for a cell under 4 bytes: it only leaves room unused) -/
-@[inline] def iinnerCellSize (_g : Geo) (c : Cell) : Nat := 4 + c.size + 2
+@[inline] public def iinnerCellSize (_g : Geo) (c : Cell) : Nat := 4 + c.size + 2
 
 /-- A leaf cell's on-page bytes: a table cell's rowid varint (`extra`) and payload part, at least 4. -/
-@[inline] def leafCellBytes (g : Geo) (k : TreeKind) (payloadSize extra : Nat) : Nat :=
+@[inline] public def leafCellBytes (g : Geo) (k : TreeKind) (payloadSize extra : Nat) : Nat :=
   max 4 (payloadCellSize g k payloadSize + extra)
 
 /-- Journal flags of a page: bit 0 saved in the transaction journal, bit 1 in the statement journal. -/
-abbrev Flags := UInt8
+public abbrev Flags := UInt8
 
 /-- What a journal restores besides pages: the page counts and freelists. `journal`: whether pages changed below
 `npages` are saved (off for a statement that cannot fail once it writes, and for autocommit's transaction). -/
-structure Mark where
+public structure Mark where
   npages : Nat
   free : Array Pgno
   journal : Bool := true
@@ -100,14 +102,14 @@ structure Mark where
   deriving Inhabited
 
 /-- TEMP objects' pages: a second page space, in memory only, page numbers with the high bit set. -/
-def tempBit : Pgno := 0x80000000
-@[inline] def isTempPg (n : Pgno) : Bool := n ≥ tempBit
+public def tempBit : Pgno := 0x80000000
+@[inline] public def isTempPg (n : Pgno) : Bool := n ≥ tempBit
 /-- A page's index in its space. -/
 @[inline] def slotOf (n : Pgno) : Nat := (if isTempPg n then n - tempBit else n).toNat - 1
 /-- The temp schema's root (sqlite_temp_schema). -/
-def tempRoot : Pgno := tempBit + 1
+public def tempRoot : Pgno := tempBit + 1
 
-structure Pager where
+public structure Pager where
   geo : Geo := {}
   /-- page `n` at index `n - 1` -/
   pages : Array Page := #[.table (.tleaf #[] #[] 0)]
@@ -134,16 +136,16 @@ structure Pager where
   deriving Inhabited
 
 /-- A pager value with nothing in it, left in a field while the real one is out being changed (a closed constant). -/
-def Pager.placeholder : Pager := {}
+public def Pager.placeholder : Pager := {}
 
 namespace Pager
 
-@[inline] def get (p : Pager) (n : Pgno) : Page :=
+@[inline] public def get (p : Pager) (n : Pgno) : Page :=
   if isTempPg n then p.tpages.getD (slotOf n) .free else p.pages.getD (n.toNat - 1) .free
 
 def npages (p : Pager) : Nat := p.pages.size
 /-- Both spaces' pages: a bound for loops over the trees. -/
-def totalPages (p : Pager) : Nat := p.pages.size + p.tpages.size
+public def totalPages (p : Pager) : Nat := p.pages.size + p.tpages.size
 
 def mark (p : Pager) (journal : Bool) : Mark :=
   { npages := p.pages.size, free := p.free, journal, tnpages := p.tpages.size, tfree := p.tfree }
@@ -170,19 +172,19 @@ def journal (p : Pager) (n : Pgno) (old : Page) : Pager :=
 
 /-- Takes page `n` out for a change (a placeholder stays until `put`), journaling it first. Taking it out leaves the
 node with one reference, so its arrays update in place. -/
-def take (p : Pager) (n : Pgno) : Page × Pager :=
+public def take (p : Pager) (n : Pgno) : Page × Pager :=
   let old := p.get n
   let p := p.journal n old
   if isTempPg n then (old, { p with tpages := p.tpages.setIfInBounds (slotOf n) .free })
   else (old, { p with pages := p.pages.setIfInBounds (slotOf n) .free })
 
-@[inline] def put (p : Pager) (n : Pgno) (pg : Page) : Pager :=
+@[inline] public def put (p : Pager) (n : Pgno) (pg : Page) : Pager :=
   if isTempPg n then { p with tpages := p.tpages.setIfInBounds (slotOf n) pg }
   else { p with pages := p.pages.setIfInBounds (n.toNat - 1) pg }
 
 /-- A page for new content, in the space of page `near` (the tree being changed): the last freelist page, else a new
 page at the end. -/
-def alloc (p : Pager) (near : Pgno := 0) : Pgno × Pager :=
+public def alloc (p : Pager) (near : Pgno := 0) : Pgno × Pager :=
   if isTempPg near then
     match p.tfree.back? with
     | some n =>
@@ -201,7 +203,7 @@ def alloc (p : Pager) (near : Pgno := 0) : Pgno × Pager :=
     (n, { p with pages := p.pages.push .free, flags := p.flags.push 0, dirty := p.dirty.push true })
 
 /-- Puts page `n` on its space's freelist. -/
-def release (p : Pager) (n : Pgno) : Pager :=
+public def release (p : Pager) (n : Pgno) : Pager :=
   if n == 0 then p else
   if isTempPg n then
     if slotOf n ≥ p.tpages.size then p else
@@ -213,28 +215,28 @@ def release (p : Pager) (n : Pgno) : Pager :=
   { (p.put n .free) with free := p.free.push n }
 
 /-- Allocates the overflow pages of a payload of `size` bytes (in the space of page `near`). -/
-def allocOvfl (p : Pager) (k : TreeKind) (payload : ByteArray) (extra : Nat := 0) (near : Pgno := 0) : Cell × Pager :=
+public def allocOvfl (p : Pager) (k : TreeKind) (payload : ByteArray) (extra : Nat := 0) (near : Pgno := 0) : Cell × Pager :=
   let n := p.geo.ovflPages k payload.size
   let (ps, p) := n.fold (fun _ _ (acc : Array Pgno × Pager) =>
     let (pg, p') := acc.2.alloc near
     (acc.1.push pg, p'.put pg .overflow)) (#[], p)
   ({ payload, ovfl := ps, size := leafCellBytes p.geo k payload.size extra }, p)
 
-def releaseOvfl (p : Pager) (c : Cell) : Pager := c.ovfl.foldl release p
+public def releaseOvfl (p : Pager) (c : Cell) : Pager := c.ovfl.foldl release p
 
 /-- The temp space, made on first use: its page 1 is sqlite_temp_schema's root. -/
-def ensureTemp (p : Pager) : Pager :=
+public def ensureTemp (p : Pager) : Pager :=
   if p.tpages.isEmpty then { p with tpages := #[.table (.tleaf #[] #[] 0)], tflags := #[0] } else p
 
 /-! ## Journals -/
 
 /-- Starts a statement: an empty statement journal. -/
-def beginStmt (p : Pager) : Pager :=
+public def beginStmt (p : Pager) : Pager :=
   let p := p.stmtLog.foldl (fun p e => p.setFlag e.1 (p.flagOf e.1 &&& 1)) p
   { p with stmtLog := #[], stmtMark := p.mark true }
 
 /-- The statement can no longer fail: the pages it changes from here on are not saved. -/
-def noStmtJournal (p : Pager) : Pager := { p with stmtMark := { p.stmtMark with journal := false } }
+public def noStmtJournal (p : Pager) : Pager := { p with stmtMark := { p.stmtMark with journal := false } }
 
 def restore1 (p : Pager) (n : Pgno) (pg : Page) : Pager :=
   if isTempPg n then { p with tpages := p.tpages.setIfInBounds (slotOf n) pg }
@@ -247,7 +249,7 @@ def restore (p : Pager) (log : Array (Pgno × Page)) (m : Mark) : Pager :=
            free := m.free, tpages := p.tpages.extract 0 m.tnpages, tflags := p.tflags.extract 0 m.tnpages, tfree := m.tfree }
 
 /-- Undoes the open statement's changes. -/
-def rollbackStmt (p : Pager) : Pager :=
+public def rollbackStmt (p : Pager) : Pager :=
   let log := p.stmtLog
   let p := p.restore log p.stmtMark
   -- the transaction journal keeps its entries (a page first changed by this statement holds its start-of-transaction
@@ -260,25 +262,25 @@ def clearFlags (p : Pager) (log : Array (Pgno × Page)) : Pager :=
   log.foldl (fun p e => p.setFlag e.1 0) p
 
 /-- Starts a transaction. -/
-def beginTxn (p : Pager) : Pager :=
+public def beginTxn (p : Pager) : Pager :=
   let p := p.clearFlags p.stmtLog
   let p := p.clearFlags p.txnLog
   { p with txnLog := #[], stmtLog := #[], txnMark := p.mark true, stmtMark := p.mark true }
 
 /-- A statement outside a transaction: its statement journal is all it needs. -/
-def beginAutocommit (p : Pager) : Pager :=
+public def beginAutocommit (p : Pager) : Pager :=
   let p := p.clearFlags p.stmtLog
   let p := p.clearFlags p.txnLog
   { p with txnLog := #[], stmtLog := #[], txnMark := p.mark false, stmtMark := p.mark true }
 
 /-- Ends a transaction that is kept: its journals are dropped. -/
-def endTxn (p : Pager) : Pager :=
+public def endTxn (p : Pager) : Pager :=
   let p := p.clearFlags p.stmtLog
   let p := p.clearFlags p.txnLog
   { p with txnLog := #[], stmtLog := #[], txnMark := p.mark true, stmtMark := p.mark true }
 
 /-- Undoes the open transaction's changes. -/
-def rollbackTxn (p : Pager) : Pager :=
+public def rollbackTxn (p : Pager) : Pager :=
   let log := p.txnLog
   let p := p.restore log p.txnMark
   let p := p.clearFlags log
@@ -381,7 +383,7 @@ def header (p : Pager) (trunk : Pgno) : ByteArray :=
   push32 b sqliteVersionNumber
 
 /-- The whole database file after a commit, and the pager with its encoded pages cached. -/
-def encodeFile (p : Pager) : ByteArray × Pager :=
+public def encodeFile (p : Pager) : ByteArray × Pager :=
   let g := p.geo
   let p := { p with changeCounter := p.changeCounter + 1 }
   let enc0 := if p.enc.size < p.pages.size then p.enc ++ Array.replicate (p.pages.size - p.enc.size) ByteArray.empty
@@ -471,7 +473,7 @@ def decodePage (g : Geo) (file : ByteArray) (pg : Pgno) : Option Page :=
   | _ => none
 
 /-- The child pages of a decoded page, and the overflow pages of its cells. -/
-def links : Page → Array Pgno × Array Pgno
+public def links : Page → Array Pgno × Array Pgno
   | .table (.tleaf _ cells _) => (#[], cells.foldl (fun a c => a ++ c.ovfl) #[])
   | .table (.tinner _ kids) => (kids, #[])
   | .index (.ileaf cells _) => (#[], cells.foldl (fun a c => a ++ c.ovfl) #[])
@@ -503,7 +505,7 @@ def readFreelist (g : Geo) (file : ByteArray) (trunk : Pgno) (fuel : Nat) : Arra
     #[trunk] ++ leaves ++ readFreelist g file (rd32 file off) fuel
 
 /-- A pager over an existing file's bytes; `roots` are read from sqlite_schema afterwards by `loadRoots`. -/
-def ofFile (file : ByteArray) : Except String Pager :=
+public def ofFile (file : ByteArray) : Except String Pager :=
   if file.size == 0 then .ok {} else
   if file.size < 100 || file.extract 0 16 != "SQLite format 3".toUTF8.push 0 then .error "file is not a database" else
   let ps := rd16 file 16
@@ -525,7 +527,7 @@ def ofFile (file : ByteArray) : Except String Pager :=
         schemaCookie := rd32 file 40, userVersion := rd32 file 60, changeCounter := rd32 file 24 }
 
 /-- Decodes the trees rooted at `roots` (read from sqlite_schema), leaving the pages already decoded as they are. -/
-def loadRoots (p : Pager) (roots : Array Pgno) : Pager :=
+public def loadRoots (p : Pager) (roots : Array Pgno) : Pager :=
   let file := p.enc.foldl (· ++ ·) ByteArray.empty
   let pages := roots.foldl (fun ps r => loadTree p.geo file ps r (p.pages.size + 1)) p.pages
   { p with pages }

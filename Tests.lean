@@ -1,3 +1,5 @@
+module
+
 import Tests.Parse
 import Tests.Num
 import Tests.DateTime

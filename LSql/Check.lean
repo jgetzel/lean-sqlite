@@ -1,4 +1,7 @@
-import LSql.Exec
+module
+
+public import LSql.Exec
+import LSql.BTree
 /-! PRAGMA integrity_check (btree.c sqlite3BtreeIntegrityCheck, pragma.c's index checks): every tree's order and shape,
 every page owned once, and every index holding exactly its table's rows. -/
 namespace LSql.Check
@@ -72,7 +75,7 @@ def walkIndex (p : Pager) (ki : KeyInfo) (root : Pgno) (pg : Pgno) (st : St × O
     | _ => (({ st.1 with errs := st.1.errs.push s!"Tree {root} page {pg}: not an index b-tree page" }, st.2), 0)
 
 /-- The integrity check's messages (none: ok). -/
-def run (db : DB) : Array String :=
+public def run (db : DB) : Array String :=
   let p := db.pager
   let st : St := { owner := Array.replicate p.pages.size 0 }
   let st := p.free.foldl (fun st f => own st f 3) st

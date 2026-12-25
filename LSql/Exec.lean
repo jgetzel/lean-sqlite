@@ -1,17 +1,22 @@
-import LSql.Compile
-import LSql.Eval
+module
+
+public import LSql.Compile
+public import LSql.Eval
 import LSql.Parse
+import LSql.Pragma
+import LSql.BTree
+import LSql.Record
 /-! Statements: the database's state as a value threaded through each statement (sqlite's build.c, insert.c, update.c,
 delete.c, pragma.c roles). Statements run in `EStateM`, so a failed one hands back the state it reached and the pager's
 statement journal undoes it; the state is never shared, so its page arrays update in place. -/
 namespace LSql
 
 /-- Where an error is reported: preparing a statement ("Parse error") or running it ("Error"). -/
-inductive ErrKind where
+public inductive ErrKind where
   | parse | runtime
   deriving DecidableEq, Inhabited
 
-structure Err where
+public structure Err where
   kind : ErrKind
   msg : String
   /-- the byte offset in the statement's text that the error points at (a compile error that has one) -/
@@ -32,12 +37,12 @@ def cfn (e : CExpr) : CFn := e.compile (fun q env => runSel env q (fuel0 - 1)) (
 /-- An index with its expressions compiled once per statement: `terms` are the key terms of an expression index
 (none: the column itself; an expression that does not compile is NULL), `holds` is a partial index's WHERE (an
 expression that does not compile never holds). -/
-structure PIdx extends Index where
+public structure PIdx extends Index where
   terms : Array (Option CFn)
   holds : Option CFn
 
 /-- An index of table `t` prepared (`s`: the schema its WHERE is compiled in). -/
-def PIdx.of (s : Schema) (t : Table) (ix : Index) : PIdx :=
+public def PIdx.of (s : Schema) (t : Table) (ix : Index) : PIdx :=
   let compiled (s : Schema) (e : Expr) : Option CFn :=
     match (compileExpr { schema := s, scopes := [tableScope t] } e fuel0).run {} with
     | .ok ((ce, _, _), _) => some (cfn ce)
@@ -51,13 +56,13 @@ def PIdx.of (s : Schema) (t : Table) (ix : Index) : PIdx :=
 def prepIdxs (s : Schema) (t : Table) : Array PIdx := (s.indexesOfTable t).map (PIdx.of s t)
 
 /-- Where an INSERT's rows come from: DEFAULT VALUES, literal rows, or a query run when the statement runs. -/
-inductive PSrc where
+public inductive PSrc where
   | defaults
   | rows (rs : Array (Array Value))
   | query (cq : CSel)
 
 /-- An INSERT compiled once: what it reads from the schema and the scopes, before it reads any row. -/
-structure PInsert where
+public structure PInsert where
   conflict : Conflict
   t : Table
   /-- the table is a view's result columns (INSTEAD OF triggers) -/
@@ -76,12 +81,12 @@ structure PInsert where
 
 /-- How an UPDATE or DELETE finds its rows: the rowids a one-table core finds (update.c and delete.c's one pass), or
 the rows a query reads, each its columns then its rowid (`pad`: the query has no rowid, a NULL is added). -/
-inductive PRows where
+public inductive PRows where
   | rowids (core : CCore)
   | query (cq : CSel) (pad : Bool)
 
 /-- An UPDATE compiled once. -/
-structure PUpdate where
+public structure PUpdate where
   conflict : Conflict
   t : Table
   isView : Bool
@@ -97,7 +102,7 @@ structure PUpdate where
   rows : PRows
 
 /-- A DELETE compiled once (`rows` none: every row, the trees cleared). -/
-structure PDelete where
+public structure PDelete where
   t : Table
   isView : Bool
   idxs : Array PIdx
@@ -105,7 +110,7 @@ structure PDelete where
   rows : Option PRows
 
 /-- A trigger body's statement compiled once. -/
-inductive PStmt where
+public inductive PStmt where
   | select (cq : CSel) (names : Array String)
   | insert (p : PInsert)
   | update (p : PUpdate)
@@ -113,11 +118,11 @@ inductive PStmt where
 
 /-- A trigger program compiled once per statement (sqlite's TriggerPrg): its WHEN, and each body statement with its
 compiled form (none: run as written, so one that does not compile raises its error when it runs). -/
-structure TrigProg where
+public structure TrigProg where
   «when» : Option (Except CErr CFn)
   body : List (Stmt × Option PStmt)
 
-structure DB where
+public structure DB where
   pager : Pager := {}
   schema : Schema := {}
   /-- the database file; none for :memory: -/
@@ -145,9 +150,9 @@ structure DB where
   deriving Inhabited
 
 /-- A database value with nothing in it, left in a field while the real one is out being changed (a closed constant). -/
-def DB.placeholder : DB := {}
+public def DB.placeholder : DB := {}
 
-structure Result where
+public structure Result where
   names : Array String := #[]
   rows : Array Row := #[]
   deriving Inhabited
@@ -169,8 +174,8 @@ def liftR {α : Type} : Except String α → XS α
 
 namespace DB
 
-def env (db : DB) : Env := { pager := db.pager, lastRowid := db.lastRowid, changes := db.changes, totalChanges := db.totalChanges,
-                              nowMs := db.nowMs, schema := db.schema }
+public def env (db : DB) : Env := { pager := db.pager, lastRowid := db.lastRowid, changes := db.changes, totalChanges := db.totalChanges,
+                                     nowMs := db.nowMs, schema := db.schema }
 
 end DB
 
@@ -191,7 +196,7 @@ def compileQ (q : Select) : XS (CSel × Array String × Array Aff) := do
   return (cq, names, affs)
 
 /-- Each SELECT core's loops, as EXPLAIN QUERY PLAN names them, the outermost core's last ("CORE" before each). -/
-def planLines (db : DB) (q : Select) : Array String :=
+public def planLines (db : DB) (q : Select) : Array String :=
   match (compileSelect { schema := db.schema, scopes := db.ctxScopes } q fuel0).run { plan := some #[] } with
   | .ok (_, st) => st.plan.getD #[]
   | .error e => #["ERROR " ++ e.msg]
@@ -233,7 +238,7 @@ def addSchemaRow (type name tbl : String) (root : Pgno) (sql : Option String) (t
   bumpCookie
 
 /-- The sqlite_schema rows (or sqlite_temp_schema's): rowid and columns. -/
-def schemaRowsOf (p : Pager) (temp : Bool := false) : Array (Int64 × Array Value) :=
+public def schemaRowsOf (p : Pager) (temp : Bool := false) : Array (Int64 × Array Value) :=
   if temp && p.tpages.isEmpty then #[] else
   BTree.foldTable p (schemaRoot temp) #[] fun acc k r => acc.push (k, decodeRecord r)
 
@@ -286,7 +291,7 @@ def recordOver (t : Table) (row : Row) (o : OldRow) : ByteArray :=
     else if o.changed.getD i true || i < o.fields.size then row.getD i .null
     else t.defaults.getD i .null
 
-def tableRow (t : Table) (rowid : Int64) (rec_ : ByteArray) : Row :=
+public def tableRow (t : Table) (rowid : Int64) (rec_ : ByteArray) : Row :=
   decodeRow t.cols.size t.ipk t.reals t.defaults rowid rec_
 
 /-- The rowid of another row with the same key in a UNIQUE index (NULLs never conflict). -/
@@ -330,7 +335,7 @@ def deleteRowP (idxs : Array PIdx) (t : Table) (rowid : Int64) (p : Pager) : Pag
   deleteRowN (indexNeed t idxs) idxs t rowid p
 
 /-- Whether a row (its slots, then its rowid) belongs in an index: always, unless a partial index's WHERE is not true. -/
-def inIndex (ix : PIdx) (env : Env) (frame : Row) : Bool :=
+public def inIndex (ix : PIdx) (env : Env) (frame : Row) : Bool :=
   match ix.holds with
   | none => true
   | some f =>
@@ -512,10 +517,10 @@ def runRowsQ (cq : CSel) (pad : Bool) : XS (Array Row) := do
 
 def worVals (t : Table) (row : Row) : Array Value := t.layout.map (row.getD · .null)
 def worKey (t : Table) (row : Row) : ByteArray := encodeRecord (t.pkCols.map (row.getD · .null))
-def worRowOf (t : Table) (r : ByteArray) : Row := worRow t.cols.size t.layout t.reals t.defaults r
+public def worRowOf (t : Table) (r : ByteArray) : Row := worRow t.cols.size t.layout t.reals t.defaults r
 
 /-- An index's entry for a row: its columns, then the rowid (or, on a WITHOUT ROWID table, the key columns it lacks). -/
-def entryVals (ix : PIdx) (row : Row) (rowid : Int64) : Array Value :=
+public def entryVals (ix : PIdx) (row : Row) (rowid : Int64) : Array Value :=
   if ix.tail.isEmpty then (keyVals ix row).push (.int rowid)
   else keyVals ix row ++ ix.tail.map (row.getD · .null)
 
@@ -638,7 +643,7 @@ def upsertConflict {α : Type} (t : Table) (idxs : Array PIdx) (us : List (Upser
   return none
 
 /-- A name as sqlite writes it in generated SQL: quoted unless a plain identifier. -/
-def quoteName (s : String) : String :=
+public def quoteName (s : String) : String :=
   let plain := !s.isEmpty && s.toList.all (fun c => c.isAlphanum || c == '_') && !(s.toList.headD '0').isDigit
   if plain then s else "\"" ++ s.replace "\"" "\"\"" ++ "\""
 
@@ -1572,7 +1577,7 @@ def exec1 (st : Stmt) : Nat → XS Result
 end
 
 /-- Opens a database from its file's bytes (empty: a new database). -/
-def openBytes (path : Option String) (bytes : ByteArray) : Except Err DB := do
+public def openBytes (path : Option String) (bytes : ByteArray) : Except Err DB := do
   let p ← match Pager.ofFile bytes with
     | .ok p => pure p
     | .error e => .error ⟨.runtime, e, none⟩
@@ -1582,7 +1587,7 @@ def openBytes (path : Option String) (bytes : ByteArray) : Except Err DB := do
 
 /-- Runs a statement atomically: on an error its changes are undone through the statement journal (and, outside a
 transaction, the statement is a transaction of its own). Returns whether the file needs writing. -/
-def runStmt (db : DB) (s : Stmt) : DB × Except Err Result × Bool :=
+public def runStmt (db : DB) (s : Stmt) : DB × Except Err Result × Bool :=
   match s with
   | .begin =>
     if db.inTxn then (db, .error ⟨.runtime, "cannot start a transaction within a transaction", none⟩, false)

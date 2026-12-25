@@ -1,4 +1,6 @@
-import LSql.Plan
+module
+
+public import LSql.Plan
 import LSql.Pragma
 import LSql.Json
 /-! Compiling the AST: name resolution (resolve.c), comparison affinity and collation (expr.c sqlite3CompareAffinity,
@@ -6,7 +8,7 @@ sqlite3ExprCollSeq), aggregate collection, and access-path choice per table (whe
 by `fuel` (an expression or query nesting depth). -/
 namespace LSql
 
-structure CteInfo where
+public structure CteInfo where
   name : String
   id : Nat
   cols : Array String
@@ -21,12 +23,12 @@ structure CteInfo where
 mutual
 /-- A result column of a FROM item read in place: a column of one of its own items (`*`), an expression over its
 items, or column `i` of one of its items that is itself read in place. -/
-inductive FlatCol where
+public inductive FlatCol where
   | slot (s : Nat)
   | expr (e : Expr)
   | ref (si : SrcInfo) (i : Nat)
 
-structure SrcInfo where
+public structure SrcInfo where
   name : String
   cols : Array String
   affs : Array Aff
@@ -56,18 +58,18 @@ instance : Inhabited SrcInfo := ⟨{ name := "", cols := #[], affs := #[], colls
 def SrcInfo.slots (s : SrcInfo) : Nat :=
   if !s.flat.isEmpty then 0 else if s.width > 0 then s.width else s.cols.size + (if s.rowid.isSome then 1 else 0)
 
-structure Scope where
+public structure Scope where
   srcs : Array SrcInfo := #[]
   deriving Inhabited
 
-structure CEnv where
+public structure CEnv where
   schema : Schema
   scopes : List Scope := []
   ctes : List CteInfo := []
   /-- result-column aliases a WHERE, GROUP BY, HAVING or ORDER BY may name (sqlite resolves them last) -/
   aliases : List (String × Expr) := []
 
-structure CState where
+public structure CState where
   aggs : Array CAgg := #[]
   allowAgg : Bool := false
   wins : Array CWin := #[]
@@ -81,19 +83,19 @@ structure CState where
   plan : Option (Array String) := none
 
 /-- A compile error: sqlite3's message, and the offset in the statement's text it points at when it has one. -/
-structure CErr where
+public structure CErr where
   msg : String
   pos : Option Nat := none
 
 /-- A compile error with no offset. -/
 def throwC {α : Type} {m : Type → Type} [MonadExcept CErr m] (msg : String) : m α := throw { msg }
 
-abbrev CM := StateT CState (Except CErr)
+public abbrev CM := StateT CState (Except CErr)
 
 def throwAt {α : Type} (pos : Option Nat) (msg : String) : CM α := throw { msg, pos }
 
 /-- A compiled expression's affinity and collation (`true`: written with COLLATE). -/
-abbrev Typed := CExpr × Aff × Option (Collation × Bool)
+public abbrev Typed := CExpr × Aff × Option (Collation × Bool)
 
 /-- The aggregate functions. -/
 def aggNames : List String :=
@@ -163,7 +165,7 @@ def explicitOnly (a b : Option (Collation × Bool)) : Option (Collation × Bool)
   | _, _ => none
 
 /-- Splits an AND tree into its conjuncts. -/
-def conjuncts : Expr → Nat → List Expr
+public def conjuncts : Expr → Nat → List Expr
   | .bin .and a b, fuel+1 => conjuncts a fuel ++ conjuncts b fuel
   | e, _ => [e]
 
@@ -203,7 +205,7 @@ def resolve (scopes : List Scope) (tbl : Option String) (name : String) (pos : O
     | none => resolve rest tbl name pos (depth + 1)
 
 /-- The depth-0 slots an expression reads, and whether it holds a correlated subquery. -/
-def slotsOf : CExpr → Nat → Array Nat × Bool
+public def slotsOf : CExpr → Nat → Array Nat × Bool
   | _, 0 => (#[], true)
   | e, fuel+1 =>
     let go (es : Array CExpr) : Array Nat × Bool :=
@@ -240,7 +242,7 @@ def asConstraint (c : CExpr) : Option (Nat × BinOp × CExpr × Aff × Collation
 
 /-- Chooses how to find a table's rows from the conjuncts that constrain it. `bound`: an expression is usable when it
 reads only slots below the table's. -/
-def chooseAccess (t : Table) (idxs : Array Index) (base : Nat) (conds : Array CExpr) : Access CExpr :=
+public def chooseAccess (t : Table) (idxs : Array Index) (base : Nat) (conds : Array CExpr) : Access CExpr :=
   let rowidSlot := base + t.cols.size
   let isRowid (s : Nat) : Bool := s == rowidSlot || (t.ipk.map (base + ·) == some s)
   let usable (e : CExpr) : Bool := let (ss, corr) := slotsOf e 64; !corr && ss.all (· < base)
@@ -360,7 +362,7 @@ def colName (infos : Array SrcInfo) (tbl : Option String) (n : String) : String 
   hit.getD n
 def isOuter : CSource → Bool
   | .table _ _ _ _ _ _ _ l r _ _ | .sub _ _ _ l r _ _ | .cte _ _ _ l r _ _ | .tvf _ _ _ _ l r _ => l || r
-def isRightOuter : CSource → Bool
+public def isRightOuter : CSource → Bool
   | .table _ _ _ _ _ _ _ _ r _ _ | .sub _ _ _ _ r _ _ | .cte _ _ _ _ r _ _ | .tvf _ _ _ _ _ r _ => r
 
 /-- An ORDER BY term's direction, NULLs placement and collation, in a window. -/
@@ -921,7 +923,7 @@ column with a function or subquery, an aggregate that may read order, its FROM i
 counted), a WHERE (ON terms are WHERE terms to sqlite), ORDER BY (each term a number or a name: (18)), LIMIT, whether
 it is an arm of a compound, may not become one (the recursive part of a WITH table: (23)), has a RIGHT or FULL JOIN, or
 has an ORDER BY or LIMIT from an item read in place (which a UNION ALL read in place would have to carry). -/
-structure Shape where
+public structure Shape where
   agg : Bool := false
   distinct : Bool := false
   win : Bool := false
@@ -964,7 +966,7 @@ def coreFacts (orderBy : List OrderTerm) : Core → Option CoreFacts
 empty scopes stand for the levels between its definition and this FROM clause (a WITH table read from a deeper SELECT,
 or a view, which sees none), the column names it is read under (a WITH table's or view's column list), its name, and
 the WITH table it is (whose read is counted), or the view. -/
-structure FlatSrc where
+public structure FlatSrc where
   q : Select
   env : CEnv
   pad : Nat := 0
@@ -1004,14 +1006,14 @@ def flatSrc (env : CEnv) : FromItem → Option FlatSrc
   | _ => none
 
 /-- One arm of a UNION ALL read in place: its number, and the compound's column names, affinities and collations. -/
-abbrev Arm := Nat × Array String × Array Aff × Array (Option (Collation × Bool))
+public abbrev Arm := Nat × Array String × Array Aff × Array (Option (Collation × Bool))
 
 /-- What a merge hands the SELECT it is merged into: the shape after it, the WHERE conjuncts of the items read in place
 (by the index of the source they belong to: ON terms when it is a LEFT JOIN's), an ORDER BY (its keys and directions)
 and a LIMIT, their own WITH tables (with MATERIALIZED as written), and, when a UNION ALL subquery is to be read in place,
 its arm count and its column names, affinities and collations; the arms chosen for the UNION ALLs read in place
 after these items. -/
-structure FlatOut where
+public structure FlatOut where
   shape : Shape := {}
   conds : Array (Nat × CExpr) := #[]
   order : Option (Array CExpr × Array (Bool × Bool × Collation)) := none
@@ -1022,11 +1024,11 @@ structure FlatOut where
   deriving Inhabited
 
 /-- A FROM item as compileFrom reads it: its join, the item, ON, USING. -/
-abbrev FromIn := JoinKind × FromItem × Option Expr × List String
+public abbrev FromIn := JoinKind × FromItem × Option Expr × List String
 
 /-- How flattenSubquery reads a FROM item: not in place, in place (dropping its ORDER BY when tag-select-0230 omits it),
 or, a UNION ALL, once per arm (its arm count, column names, affinities, collations). -/
-inductive FlatPlan where
+public inductive FlatPlan where
   | no
   | simple (dropOrder : Bool)
   | compound (n : Nat) (names : Array String) (affs : Array Aff) (colls : Array (Option (Collation × Bool)))
@@ -1074,7 +1076,7 @@ def passThrough (cores : Array CCore) (n : Nat) (rcolls : Array Collation) : CCo
     #[#[]] #[] #[] none ((List.range n).toArray.map (.col 0 ·)) rcolls #[] #[] false false n #[]
 
 mutual
-def compileExpr (env : CEnv) : Expr → Nat → CM Typed
+public def compileExpr (env : CEnv) : Expr → Nat → CM Typed
   | _, 0 => throwC "expression nested too deeply"
   | e, fuel+1 => match e with
   | .lit v => return (.lit v, .none, none)
@@ -1269,7 +1271,7 @@ def compileExpr (env : CEnv) : Expr → Nat → CM Typed
   | .param t => throwC s!"lean-sqlite: parameters are not supported: {t}"
 termination_by structural _ fuel => fuel
 
-def compileList (env : CEnv) : List Expr → Nat → CM (Array Typed)
+public def compileList (env : CEnv) : List Expr → Nat → CM (Array Typed)
   | [], _ => return #[]
   | _, 0 => throwC "expression nested too deeply"
   | e :: rest, fuel+1 => do
@@ -1303,7 +1305,7 @@ def compileSub (env : CEnv) (q : Select) (inFrom : Bool) : Nat → CM (CSel × A
 termination_by structural fuel => fuel
 
 /-- A SELECT: its WITH tables, cores, ORDER BY and LIMIT; also its column names, affinities and collations. -/
-def compileSelect (env : CEnv) : Select → Nat → CM (CSel × Array String × Array Aff × Array (Option (Collation × Bool)))
+public def compileSelect (env : CEnv) : Select → Nat → CM (CSel × Array String × Array Aff × Array (Option (Collation × Bool)))
   | _, 0 => throwC "query nested too deeply"
   | q, fuel+1 => compileSelectIn env false q fuel
 termination_by structural _ fuel => fuel

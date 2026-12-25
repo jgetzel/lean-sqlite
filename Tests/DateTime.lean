@@ -1,4 +1,9 @@
+module
+
 import LSql.DateTime
+import LSql.Num
+meta import LSql.DateTime
+meta import LSql.Num
 
 /-! Tests for LSql.DateTime. Expected values come from sqlite3 3.54 run with TZ=UTC (the local zone is UTC in
 LSql.DateTime). Each line: result type, then the value (reals as %.17g). -/

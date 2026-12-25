@@ -1,6 +1,10 @@
+module
+
 import LSql.Check
 import LSql.Output
 import Std.Time
+import LSql.Parse
+import LSql.Text
 /-! The command-line shell (shell.c's role): reads SQL from stdin, an argument or .read files, runs each statement,
 prints rows in the current output mode (LSql/Output.lean), and handles the common dot commands. -/
 namespace LSql.Shell
@@ -393,7 +397,7 @@ where
       let b ← h.read 65536
       if b.isEmpty then pure acc else go (acc ++ b) f
 
-def main (args : List String) : IO UInt32 := do
+public def main (args : List String) : IO UInt32 := do
   let out ← IO.getStdout
   let err ← IO.getStderr
   let path := args.headD ":memory:"

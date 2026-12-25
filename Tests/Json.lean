@@ -1,4 +1,7 @@
-import LSql.Json
+module
+
+import all LSql.Json
+meta import all LSql.Json
 
 /-! Tests for LSql.Json. Every expected value was produced by the real sqlite3 3.54.0 (the SQL expression is in the
 comment above each check; control characters in a result were compared as hex). A test expression is built with T.c "FUNC" #[args]; a nested JSON function result is

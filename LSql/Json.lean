@@ -1,6 +1,9 @@
+module
+
 import LSql.Num
-import LSql.Value
+public import LSql.Value
 import LSql.Func
+import LSql.Text
 /-! sqlite's JSON functions (json.c, text JSON): parsing (with the JSON5 numbers, trailing commas and
 Infinity/NaN that sqlite accepts), minified and pretty output, paths ($.a, ."a b", [N], [#-N]) with lookup and
 edit, json_each/json_tree, the scalar functions and the two aggregates. A document is parsed into a tree (J) that
@@ -1111,7 +1114,7 @@ def badPath (path : String) (e : LErr) : String :=
   | .tooDeep => "JSON path too deep"
   | _ => "bad JSON path: " ++ quoteQ path
 
-abbrev Res := Except String (Value × Bool)
+public abbrev Res := Except String (Value × Bool)
 
 def textV (b : ByteArray) : Value := .text (Num.bytesToString b)
 
@@ -1265,7 +1268,7 @@ def arityOk (name : String) (n : Nat) : Bool :=
   | "JSON_PATCH" | "->" | "->>" => n == 2
   | _ => true
 
-def isJsonFn (name : String) : Bool :=
+public def isJsonFn (name : String) : Bool :=
   match name with
   | "JSON" | "JSON_ARRAY" | "JSON_ARRAY_LENGTH" | "JSON_EXTRACT" | "JSON_INSERT" | "JSON_REPLACE" | "JSON_SET"
   | "JSON_REMOVE" | "JSON_OBJECT" | "JSON_PATCH" | "JSON_QUOTE" | "JSON_TYPE" | "JSON_VALID"
@@ -1284,7 +1287,7 @@ def int64OfNat (n : Nat) : Value := .int (Int64.ofNat n)
 
 /-- The scalar JSON function name (upper case) on args. isJson: which arguments are the direct result of a JSON
 function. The second component of the result says the result is JSON text (sqlite's JSON subtype). -/
-def callJ (name : String) (args : Array Value) (isJson : Array Bool) : Res :=
+public def callJ (name : String) (args : Array Value) (isJson : Array Bool) : Res :=
   if !arityOk name args.size then
     .error ("wrong number of arguments to function " ++ name.toLower ++ "()")
   else
@@ -1387,13 +1390,13 @@ def call (name : String) (args : Array Value) (isJson : Array Bool) : Except Str
 /-! ### Aggregates -/
 
 /-- The text built so far by json_group_array / json_group_object. -/
-structure Agg where
+public structure Agg where
   buf : ByteArray := ByteArray.empty
   err : Option String := none
 
-def isJsonAgg (name : String) : Bool := name == "JSON_GROUP_ARRAY" || name == "JSON_GROUP_OBJECT"
+public def isJsonAgg (name : String) : Bool := name == "JSON_GROUP_ARRAY" || name == "JSON_GROUP_OBJECT"
 
-def aggStep (name : String) (acc : Agg) (args : Array Value) (isJson : Array Bool) : Agg :=
+public def aggStep (name : String) (acc : Agg) (args : Array Value) (isJson : Array Bool) : Agg :=
   match acc with
   | { buf := buf, err := err } =>
     if err.isSome then { buf := buf, err := err }
@@ -1413,7 +1416,7 @@ def aggStep (name : String) (acc : Agg) (args : Array Value) (isJson : Array Boo
         | .ok o => { buf := o, err := none }
         | .error e => { buf := ByteArray.empty, err := some e }
 
-def aggFinal (name : String) (acc : Agg) : Except String Value :=
+public def aggFinal (name : String) (acc : Agg) : Except String Value :=
   match acc.err with
   | some e => .error e
   | none =>
@@ -1494,7 +1497,7 @@ def treePathLen (zr : ByteArray) (doc : J) (rootId : Nat) (n fuel : Nat) : Nat :
     else treePathLen zr doc rootId n' fuel
 
 /-- json_each / json_tree: the rows (key, value, type, atom, id, parent, fullkey, path) for json and an optional root path. -/
-def eachRows (tree : Bool) (json : Value) (root : Option Value) : Except String (Array (Array Value)) := do
+public def eachRows (tree : Bool) (json : Value) (root : Option Value) : Except String (Array (Array Value)) := do
   let some doc ← docArg json | return #[]
   let (zr, hit) : ByteArray × Except LErr Hit ←
     match root with

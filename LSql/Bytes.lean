@@ -1,4 +1,9 @@
+module
+
 /-! Total byte access, big-endian integers and sqlite's varints (fileformat2.html §1.6). -/
+
+public section
+
 namespace LSql
 
 /-- A byte of `a`, 0 past the end (a corrupt file reads zeros rather than failing). -/
@@ -37,11 +42,11 @@ def pushZeros (b : ByteArray) : Nat → ByteArray
   | n+1 => pushZeros (b.push 0) n
 
 /-- A 2-byte big-endian value written at `i` (no change past the end). -/
-def set16 (a : ByteArray) (i : Nat) (v : Nat) : ByteArray :=
+private def set16 (a : ByteArray) (i : Nat) (v : Nat) : ByteArray :=
   let a := if h : i < a.size then a.set i (v >>> 8).toUInt8 else a
   if h : i + 1 < a.size then a.set (i+1) v.toUInt8 else a
 
-def set32 (a : ByteArray) (i : Nat) (v : UInt32) : ByteArray :=
+private def set32 (a : ByteArray) (i : Nat) (v : UInt32) : ByteArray :=
   let a := set16 a i (v >>> 16).toNat
   set16 a (i+2) (v &&& 0xFFFF).toNat
 

@@ -1,5 +1,8 @@
+module
+
 import LSql.Num
-import LSql.Value
+public import LSql.Value
+import LSql.Text
 
 /-! sqlite's date and time functions (src/date.c, sqlite 3.54): date, time, datetime, julianday,
 unixepoch, strftime, timediff. The arithmetic is date.c's: the instant is a Julian day number in
@@ -694,7 +697,7 @@ def timediffFn (a b : Value) (now : Option Int64) : Value :=
   | _, _ => .null
 
 /-- Whether name (upper case) is one of the functions of this module. -/
-def isDateFn (name : String) : Bool :=
+public def isDateFn (name : String) : Bool :=
   match name with
   | "DATE" | "TIME" | "DATETIME" | "JULIANDAY" | "UNIXEPOCH" | "STRFTIME" | "TIMEDIFF"
   | "CURRENT_DATE" | "CURRENT_TIME" | "CURRENT_TIMESTAMP" => true
@@ -705,7 +708,7 @@ and the argument-less CURRENT_DATE, CURRENT_TIME, CURRENT_TIMESTAMP) applied to 
 nowMs: the statement's current time as Unix milliseconds (sqlite reads the clock once per statement); none: 'now'
 gives NULL. A malformed time value or modifier gives NULL, as sqlite does. The local time zone is taken to be UTC:
 'localtime' and 'utc' are identity conversions on the calendar fields. -/
-def call (name : String) (args : Array Value) (nowMs : Option Int64) : Except String Value :=
+public def call (name : String) (args : Array Value) (nowMs : Option Int64) : Except String Value :=
   let with1 (f : DT → Value) : Except String Value :=
     .ok (match isDate args nowMs with | some x => f x | none => .null)
   match name with

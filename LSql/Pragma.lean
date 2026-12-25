@@ -1,6 +1,11 @@
-import LSql.Schema
+module
+
+public import LSql.Schema
 /-! The schema pragmas' rows (pragma.c): table_info, table_xinfo, index_list, index_info, index_xinfo; used by PRAGMA and
 by the table-valued functions pragma_table_info(...) and the like. -/
+
+public section
+
 namespace LSql
 
 /-- A DEFAULT as pragma table_info shows it: the expression's SQL. -/

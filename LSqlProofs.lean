@@ -1,5 +1,15 @@
-import LSql
+module
+
+import all LSql.Bytes
+import all LSql.Record
+import all LSql.Compare
+import all LSql.Pager
+import all LSql.BTree
+import all LSql.Func
+import all LSql.Compile
 import Std.Tactic.BVDecide
+meta import Std.Tactic.BVDecide
+import all Init.Data.Array.Basic
 /-! Properties of lean-sqlite proved in Lean (checked by `lake build LSqlProofs`; the executable does not import this). -/
 namespace LSql.Proofs
 

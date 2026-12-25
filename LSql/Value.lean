@@ -1,4 +1,9 @@
+module
+
 /-! SQL values: sqlite's five storage classes. -/
+
+public section
+
 namespace LSql
 
 /-- A value of one of sqlite's storage classes (datatype3.html §2). -/
@@ -11,13 +16,13 @@ inductive Value where
   deriving Inhabited
 
 /-- sqlite's storage class order for comparisons: NULL < INTEGER/REAL < TEXT < BLOB (datatype3.html §4.1). -/
-inductive StorageClass where
+private inductive StorageClass where
   | null | numeric | text | blob
   deriving DecidableEq, Repr, Ord
 
 namespace Value
 
-def storageClass : Value → StorageClass
+private def storageClass : Value → StorageClass
   | null => .null
   | int _ | real _ => .numeric
   | text _ => .text

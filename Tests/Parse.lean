@@ -1,4 +1,7 @@
+module
+
 import LSql.Parse
+meta import LSql.Parse
 /-! Tests of the SQL parser: #guard checks against the AST shape (printed by a small S-expression printer) and sqlite's error texts. -/
 namespace TestParse
 open LSql LSql.Parse

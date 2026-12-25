@@ -1,3 +1,5 @@
+module
+
 import Lean
 open Lean
 
@@ -43,7 +45,7 @@ def findings (env : Environment) : Array String := Id.run do
         if forbiddenAxioms.contains c then out := out.push s!"{n}: references axiom {c}"
   return out
 
-def main : IO UInt32 := do
+public def main : IO UInt32 := do
   initSearchPath (← findSysroot)
   let env ← importModules #[{module := `LSql}, {module := `Main}] {} 0
   let mut out := findings env

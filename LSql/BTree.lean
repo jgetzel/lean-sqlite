@@ -1,5 +1,8 @@
-import LSql.Pager
-import LSql.Compare
+module
+
+public import LSql.Pager
+public import LSql.Compare
+import LSql.Record
 /-! B-trees over the pager (btree.c's role): insert with page splits, delete, clear, and cursors. Every recursion is bounded
 by `maxDepth` (a tree deeper than any valid one, 64, reads as corrupt) or by the page count. -/
 namespace LSql
@@ -213,7 +216,7 @@ where
 /-- Inserts (or replaces) the row `rowid` in the table tree at `root`. A row past the last rowid that fits the rightmost
 leaf is appended to it, the one page written (sqlite's append bias: the interior pages above it do not change); any other
 goes down from the root. -/
-def tableInsert (p : Pager) (root : Pgno) (rowid : Int64) (payload : ByteArray) : Pager :=
+public def tableInsert (p : Pager) (root : Pgno) (rowid : Int64) (payload : ByteArray) : Pager :=
   let extra := varintLen rowid.toUInt64
   let down (p : Pager) : Pager :=
     let (p, sp) := tInsert root rowid payload maxDepth p
@@ -230,7 +233,7 @@ def tableInsert (p : Pager) (root : Pgno) (rowid : Int64) (payload : ByteArray) 
   | none => down p
 
 /-- The row `rowid` of the table tree at `root`. -/
-def tableFind (p : Pager) (root : Pgno) (rowid : Int64) : Option Cell := go root maxDepth
+public def tableFind (p : Pager) (root : Pgno) (rowid : Int64) : Option Cell := go root maxDepth
 where
   go (pg : Pgno) : Nat → Option Cell
     | 0 => none
@@ -332,11 +335,11 @@ def collapseRoot (p : Pager) (root : Pgno) : Nat → Pager
     | _ => p
 
 /-- Deletes the row `rowid` (nothing if there is none). -/
-def tableDelete (p : Pager) (root : Pgno) (rowid : Int64) : Pager :=
+public def tableDelete (p : Pager) (root : Pgno) (rowid : Int64) : Pager :=
   let (p, sp, _) := tDelete root rowid maxDepth p
   collapseRoot (growTableRoot p root sp) root maxDepth
 /-- The largest rowid in the tree. -/
-def tableMaxKey (p : Pager) (root : Pgno) : Option Int64 := go root maxDepth
+public def tableMaxKey (p : Pager) (root : Pgno) : Option Int64 := go root maxDepth
 where
   go (pg : Pgno) : Nat → Option Int64
     | 0 => none
@@ -375,7 +378,7 @@ def iInsert (ki : KeyInfo) (pg : Pgno) (key : Array Value) : Nat → Pager → P
     | other => (p.put pg other, #[])
 
 /-- Inserts the entry with fields `key` (ending with the rowid) in the index tree at `root` (nothing if present). -/
-def indexInsert (p : Pager) (ki : KeyInfo) (root : Pgno) (key : Array Value) : Pager :=
+public def indexInsert (p : Pager) (ki : KeyInfo) (root : Pgno) (key : Array Value) : Pager :=
   let (p, sp) := iInsert ki root key maxDepth p
   growIndexRoot p root sp
 
@@ -420,7 +423,7 @@ def buildLevel (root : Pgno) (cells : Array Cell) (kids : Option (Array Pgno)) :
 /-- Fills the empty index tree at `root` with `keys`, which are in order and distinct under the index's order: the leaves
 are packed in order and the interior levels built over them (sqlite's CREATE INDEX appends in order; this writes each
 page once). -/
-def indexBuild (p : Pager) (root : Pgno) (keys : Array ByteArray) : Pager :=
+public def indexBuild (p : Pager) (root : Pgno) (keys : Array ByteArray) : Pager :=
   let (cells, p) := keys.foldl (fun (acc : Array Cell × Pager) k =>
     let (c, p) := acc.2.allocOvfl .index k 0 root
     (acc.1.push c, p)) (#[], p)
@@ -517,19 +520,19 @@ def iDelete (ki : KeyInfo) (pg : Pgno) (key : Array Value) : Nat → Pager → P
     | _ => (p, #[], false)
 
 /-- Deletes the entry with fields `key` from the index tree at `root`. -/
-def indexDelete (p : Pager) (ki : KeyInfo) (root : Pgno) (key : Array Value) : Pager :=
+public def indexDelete (p : Pager) (ki : KeyInfo) (root : Pgno) (key : Array Value) : Pager :=
   let (p, sp, _) := iDelete ki root key maxDepth p
   collapseRoot (growIndexRoot p root sp) root maxDepth
 
 /-! ## Whole trees -/
 
 /-- A new empty tree on a fresh page. -/
-def create (p : Pager) (k : TreeKind) (temp : Bool := false) : Pgno × Pager :=
+public def create (p : Pager) (k : TreeKind) (temp : Bool := false) : Pgno × Pager :=
   let (pg, p) := p.alloc (if temp then tempRoot else 0)
   (pg, p.put pg (match k with | .table => .table (.tleaf #[] #[] 0) | .index => .index (.ileaf #[] 0)))
 
 /-- Deletes every entry: the root becomes an empty leaf, the other pages go on the freelist. -/
-def clear (p : Pager) (root : Pgno) : Pager :=
+public def clear (p : Pager) (root : Pgno) : Pager :=
   let (kids, ovfl) := Pager.links (p.get root)
   let p := ovfl.foldl Pager.release p
   let p := kids.foldl (fun p k => freeTree k maxDepth p) p
@@ -537,7 +540,7 @@ def clear (p : Pager) (root : Pgno) : Pager :=
   p.put root (match old with | .index _ => .index (.ileaf #[] 0) | _ => .table (.tleaf #[] #[] 0))
 
 /-- Frees the whole tree, root included. -/
-def drop (p : Pager) (root : Pgno) : Pager := freeTree root maxDepth p
+public def drop (p : Pager) (root : Pgno) : Pager := freeTree root maxDepth p
 
 /-! ## Cursors
 
@@ -545,14 +548,14 @@ A cursor is the path from the root to an entry: `(page, index)` frames. On a lea
 interior frame it is the child the path goes through, or (index trees, `atInner`) the interior entry itself. An empty
 path is past the end. -/
 
-structure Cursor where
+public structure Cursor where
   stack : Array (Pgno × Nat) := #[]
   atInner : Bool := false
   deriving Inhabited
 
 namespace Cursor
 
-def atEnd (c : Cursor) : Bool := c.stack.isEmpty
+public def atEnd (c : Cursor) : Bool := c.stack.isEmpty
 
 /-- The path down the leftmost children from `pg`. -/
 def descendFirst (p : Pager) (stack : Array (Pgno × Nat)) (pg : Pgno) : Nat → Array (Pgno × Nat)
@@ -581,7 +584,7 @@ def settle (p : Pager) (stack : Array (Pgno × Nat)) : Nat → Cursor
       | _ => {}
 
 /-- Steps to the next entry. -/
-def next (p : Pager) (c : Cursor) : Cursor :=
+public def next (p : Pager) (c : Cursor) : Cursor :=
   match c.stack.back? with
   | none => c
   | some (pg, i) =>
@@ -594,7 +597,7 @@ def next (p : Pager) (c : Cursor) : Cursor :=
     else settle p (c.stack.pop.push (pg, i+1)) fuel
 
 /-- The first entry of the tree. -/
-def first (p : Pager) (root : Pgno) : Cursor :=
+public def first (p : Pager) (root : Pgno) : Cursor :=
   settle p (descendFirst p #[] root maxDepth) (p.totalPages + maxDepth)
 
 /-- The path down the rightmost children from `pg`, ending one past the last entry of its leaf. -/
@@ -627,7 +630,7 @@ def unwind (p : Pager) (stack : Array (Pgno × Nat)) : Nat → Cursor
       | _ => {}
 
 /-- Steps to the previous entry (past the start: the end). -/
-def prev (p : Pager) (c : Cursor) : Cursor :=
+public def prev (p : Pager) (c : Cursor) : Cursor :=
   match c.stack.back? with
   | none => c
   | some (pg, i) =>
@@ -639,15 +642,15 @@ def prev (p : Pager) (c : Cursor) : Cursor :=
     else unwind p c.stack fuel
 
 /-- The last entry of the tree. -/
-def last (p : Pager) (root : Pgno) : Cursor :=
+public def last (p : Pager) (root : Pgno) : Cursor :=
   unwind p (descendLast p #[] root maxDepth) (p.totalPages + maxDepth)
 
 /-- The entry before a seek's result `c` (the last entry of the tree when the seek ran off its end). -/
-def before (p : Pager) (root : Pgno) (c : Cursor) : Cursor :=
+public def before (p : Pager) (root : Pgno) (c : Cursor) : Cursor :=
   if c.atEnd then last p root else prev p c
 
 /-- The first row whose rowid is at least `rowid`. -/
-def seekRowid (p : Pager) (root : Pgno) (rowid : Int64) : Cursor :=
+public def seekRowid (p : Pager) (root : Pgno) (rowid : Int64) : Cursor :=
   settle p (go root #[] maxDepth) (p.totalPages + maxDepth)
 where
   go (pg : Pgno) (stack : Array (Pgno × Nat)) : Nat → Array (Pgno × Nat)
@@ -662,7 +665,7 @@ where
 
 /-- The first index entry at or after the key with fields `probe` (a shorter probe matches the entries it is a prefix
 of). -/
-def seekKey (p : Pager) (ki : KeyInfo) (root : Pgno) (probe : Array Value) : Cursor :=
+public def seekKey (p : Pager) (ki : KeyInfo) (root : Pgno) (probe : Array Value) : Cursor :=
   settle p (go root #[] maxDepth) (p.totalPages + maxDepth)
 where
   go (pg : Pgno) (stack : Array (Pgno × Nat)) : Nat → Array (Pgno × Nat)
@@ -676,11 +679,11 @@ where
       | _ => stack
 
 /-- The last row whose rowid is at most `rowid`. -/
-def seekRowidLE (p : Pager) (root : Pgno) (rowid : Int64) : Cursor :=
+public def seekRowidLE (p : Pager) (root : Pgno) (rowid : Int64) : Cursor :=
   if rowid == 9223372036854775807 then last p root else before p root (seekRowid p root (rowid + 1))
 
 /-- The first index entry after those `probe` is a prefix of. -/
-def seekKeyAfter (p : Pager) (ki : KeyInfo) (root : Pgno) (probe : Array Value) : Cursor :=
+public def seekKeyAfter (p : Pager) (ki : KeyInfo) (root : Pgno) (probe : Array Value) : Cursor :=
   settle p (go root #[] maxDepth) (p.totalPages + maxDepth)
 where
   /-- the first cell greater than the probe -/
@@ -703,7 +706,7 @@ where
       | _ => stack
 
 /-- The current row of a table cursor: rowid and record. -/
-def row (p : Pager) (c : Cursor) : Option (Int64 × ByteArray) :=
+public def row (p : Pager) (c : Cursor) : Option (Int64 × ByteArray) :=
   match c.stack.back? with
   | none => none
   | some (pg, i) =>
@@ -712,7 +715,7 @@ def row (p : Pager) (c : Cursor) : Option (Int64 × ByteArray) :=
     | _ => none
 
 /-- The current entry of an index cursor. -/
-def key (p : Pager) (c : Cursor) : Option ByteArray :=
+public def key (p : Pager) (c : Cursor) : Option ByteArray :=
   match c.stack.back? with
   | none => none
   | some (pg, i) =>
@@ -724,10 +727,10 @@ end Cursor
 
 /-- An upper bound on the number of entries in the database (each cell takes at least 4 bytes of a page): fuel for a
 loop over a cursor. -/
-def entryBound (p : Pager) : Nat := p.totalPages * (p.geo.usable / 4 + 1) + 1
+public def entryBound (p : Pager) : Nat := p.totalPages * (p.geo.usable / 4 + 1) + 1
 
 /-- Folds `f` over the rows of a table tree in rowid order: each leaf's keys and cells in turn. -/
-def foldTable (p : Pager) (root : Pgno) (init : β) (f : β → Int64 → ByteArray → β) : β :=
+public def foldTable (p : Pager) (root : Pgno) (init : β) (f : β → Int64 → ByteArray → β) : β :=
   go root init maxDepth
 where
   go (pg : Pgno) (acc : β) : Nat → β
@@ -739,7 +742,7 @@ where
       | _ => acc
 
 /-- Folds `f` over the entries of an index tree in order. -/
-def foldIndex (p : Pager) (root : Pgno) (init : β) (f : β → ByteArray → β) : β :=
+public def foldIndex (p : Pager) (root : Pgno) (init : β) (f : β → ByteArray → β) : β :=
   go (Cursor.first p root) init (entryBound p)
 where
   go (c : Cursor) (acc : β) : Nat → β

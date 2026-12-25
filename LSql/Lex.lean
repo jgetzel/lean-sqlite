@@ -1,9 +1,11 @@
+module
+
 import Init
 /-! The SQL tokenizer (sqlite's tokenize.c): works on the bytes of a `String` (`getUtf8Byte`), allocates nothing per token. -/
 namespace LSql.Lex
 
 /-- Token kinds. Keywords are the `k*` constructors (sqlite's keyword table, mkkeywordhash.c). -/
-inductive TK where
+public inductive TK where
   | eof | illegal
   | id | qid | dqid | str | blob | int | real | hex | param
   | semi | comma | lp | rp | dot | star | slash | rem | plus | minus | concat
@@ -157,7 +159,7 @@ inductive TK where
   deriving DecidableEq, Repr, Inhabited, BEq
 
 /-- Keywords that parse.y's `%fallback ID` lets stand for an identifier (and INDEXED, which is in the `id` token class). -/
-def TK.isFallback : TK → Bool
+public def TK.isFallback : TK → Bool
   | .kABORT
   | .kACTION
   | .kAFTER
@@ -242,31 +244,31 @@ def TK.isFallback : TK → Bool
   | _ => false
 
 /-- JOIN_KW: usable as a name (`nm`) but not as an expression identifier. -/
-def TK.isJoinKw : TK → Bool
+public def TK.isJoinKw : TK → Bool
   | .kCROSS | .kFULL | .kINNER | .kLEFT | .kNATURAL | .kOUTER | .kRIGHT => true
   | _ => false
 
-structure Token where
+public structure Token where
   kind : TK
   s : Nat
   e : Nat
   deriving Inhabited
 
-@[inline] def byteAt (s : String) (i : Nat) : UInt8 :=
+@[inline] public def byteAt (s : String) (i : Nat) : UInt8 :=
   if h : (⟨i⟩ : String.Pos.Raw) < s.rawEndPos then s.getUTF8Byte ⟨i⟩ h else 0
 
 /-- The text of bytes [i, j) (token boundaries are always character boundaries). -/
-@[inline] def sub (s : String) (i j : Nat) : String := String.Pos.Raw.extract s ⟨i⟩ ⟨j⟩
+@[inline] public def sub (s : String) (i j : Nat) : String := String.Pos.Raw.extract s ⟨i⟩ ⟨j⟩
 
-@[inline] def isDigit (c : UInt8) : Bool := c >= 48 && c <= 57
+@[inline] public def isDigit (c : UInt8) : Bool := c >= 48 && c <= 57
 @[inline] def isAlpha (c : UInt8) : Bool := (c ||| 32) >= 97 && (c ||| 32) <= 122
 @[inline] def isXDigit (c : UInt8) : Bool := isDigit c || ((c ||| 32) >= 97 && (c ||| 32) <= 102)
 @[inline] def isIdChar (c : UInt8) : Bool := isAlpha c || isDigit c || c == 95 || c == 36 || c >= 128
 @[inline] def isIdStart (c : UInt8) : Bool := isAlpha c || c == 95 || c >= 128
-@[inline] def isSpace (c : UInt8) : Bool := c == 32 || c == 10 || c == 9 || c == 13 || c == 12
+@[inline] public def isSpace (c : UInt8) : Bool := c == 32 || c == 10 || c == 9 || c == 13 || c == 12
 
 /-- First index >= i whose byte fails p (or the end). -/
-@[specialize] def scanWhile (p : UInt8 → Bool) (s : String) (i : Nat) : Nat :=
+@[specialize] public def scanWhile (p : UInt8 → Bool) (s : String) (i : Nat) : Nat :=
   if h : i < s.utf8ByteSize then
     if p (byteAt s i) then scanWhile p s (i + 1) else i
   else i
@@ -285,7 +287,7 @@ termination_by s.utf8ByteSize - i
 def blockEnd (s : String) (i : Nat) : Nat := (blockEnd? s i).getD s.utf8ByteSize
 
 /-- True when the trivia (whitespace, comments) starting at i ends in an unterminated block comment. -/
-def openComment (s : String) (i : Nat) : Nat → Bool
+public def openComment (s : String) (i : Nat) : Nat → Bool
   | 0 => false
   | fuel + 1 =>
     let c := byteAt s i
@@ -310,7 +312,7 @@ def skipTrivia (s : String) (i : Nat) : Nat → Nat
 /-- Upper-cases an ASCII letter. -/
 @[inline] def up (c : UInt8) : UInt8 := if c >= 97 && c <= 122 then c - 32 else c
 
-def eqFold (kw : String) (s : String) (i : Nat) : Nat → Bool
+public def eqFold (kw : String) (s : String) (i : Nat) : Nat → Bool
   | 0 => true
   | k + 1 => byteAt kw k == up (byteAt s (i + k)) && eqFold kw s i k
 
@@ -606,7 +608,7 @@ def lexNumber (s : String) (i : Nat) : Token :=
 def lexAt (s : String) (i : Nat) : Token := lexAtG kwLookup s i
 
 /-- The next token at or after i, skipping whitespace and comments. -/
-def lexTok (s : String) (i : Nat) : Token :=
+public def lexTok (s : String) (i : Nat) : Token :=
   lexAt s (skipTrivia s i (s.utf8ByteSize + 1))
 
 /-- As lexTok, but only the keywords sqlite3_complete cares about are told from plain words. -/
@@ -636,7 +638,7 @@ def completeStep (state : Nat) (k : TK) : Nat :=
 
 /-- The shell's line_is_complete (sqlite3_complete): the text ends a statement with `;`, a CREATE TRIGGER with `; END;`, and no
 comment or quoted name is left open. -/
-def isComplete (src : String) : Bool :=
+public def isComplete (src : String) : Bool :=
   go 0 0 (src.utf8ByteSize + 1)
 where
   go (i : Nat) (state : Nat) : Nat → Bool

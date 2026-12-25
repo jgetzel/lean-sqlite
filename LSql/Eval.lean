@@ -1,26 +1,32 @@
+module
+
 import LSql.Compile
 import LSql.BTree
 import LSql.DateTime
-import LSql.Json
+public import LSql.Json
 import Std.Data.TreeMap
 import Std.Data.TreeSet
+public import LSql.Plan
+import LSql.Pragma
+import LSql.Record
+import LSql.Text
 /-! Running compiled SELECTs (sqlite's VDBE role, over immutable state): expressions compiled once per query to
 closures, the nested-loop join, aggregation, compound operators, ORDER BY and LIMIT. -/
 namespace LSql
 
-abbrev Row := Array Value
-abbrev EM := Except String
+public abbrev Row := Array Value
+public abbrev EM := Except String
 
 /-- A WITH table as the queries reading it see it: its rows, computed whole when first read; `stream`: its query and the
 depth of the frames it runs over, when it is read once and not MATERIALIZED, so the FROM item reading it runs it
 (sqlite's co-routine). -/
-structure CteRows where
+public structure CteRows where
   rows : Thunk (EM (Array Row)) := Thunk.pure (.ok #[])
   stream : Option (CCte × Nat) := none
 
 instance : Inhabited CteRows := ⟨{}⟩
 
-structure Env where
+public structure Env where
   pager : Pager
   /-- the row frames of the enclosing queries, the current one last -/
   frames : Array Row := #[]
@@ -42,7 +48,7 @@ structure Env where
 namespace Env
 @[inline] def col (env : Env) (d s : Nat) : Value :=
   if d < env.frames.size then (env.frames.getD (env.frames.size - 1 - d) #[]).getD s .null else .null
-@[inline] def push (env : Env) (r : Row) : Env := { env with frames := env.frames.push r }
+@[inline] public def push (env : Env) (r : Row) : Env := { env with frames := env.frames.push r }
 /-- The current row's frame. -/
 def top (env : Env) : Row := env.frames.getD (env.frames.size - 1) #[]
 /-- The environment with its current row's frame changed by `f` (in place when neither is shared). -/
@@ -90,7 +96,7 @@ where
     | _, _ => cmpValues coll a b == .eq
 
 /-- A value as a rowid, if it equals one. -/
-def toRowid? (v : Value) : Option Int64 :=
+public def toRowid? (v : Value) : Option Int64 :=
   match Value.applyAff .integer v with
   | .int i => some i
   | _ => none
@@ -141,13 +147,13 @@ collations and functions are decided once, literals converted once, and each row
 
 /-- Compiled computations over an environment: a value (`CFn`), a truth value (`CTruth`, NULL as none), whether a
 condition holds (`CPred`), or a value with whether it carries sqlite's JSON subtype (`CFnJ`). -/
-abbrev CFn := Env → EM Value
+public abbrev CFn := Env → EM Value
 abbrev CTruth := Env → EM (Option Bool)
-abbrev CPred := Env → EM Bool
-abbrev CFnJ := Env → EM (Value × Bool)
+public abbrev CPred := Env → EM Bool
+public abbrev CFnJ := Env → EM (Value × Bool)
 
 /-- How compiled code runs a subquery: given it once where the expression is compiled, its runner for each row. -/
-abbrev SubRun := CSel → Env → EM (Array Row)
+public abbrev SubRun := CSel → Env → EM (Array Row)
 
 /-- A scalar function, resolved from its name once per call site. -/
 abbrev ScalarFn := Env → Array Value → EM Value
@@ -278,7 +284,7 @@ def fnOf (name : String) : ScalarFn :=
 
 /-! ## Aggregates (func.c sumStep, countStep, minmaxStep, groupConcatStep) -/
 
-structure AggAcc where
+public structure AggAcc where
   n : Int64 := 0
   isum : Int64 := 0
   rsum : Float := 0
@@ -369,7 +375,7 @@ def kbnInit (acc : AggAcc) (i : Int64) : AggAcc :=
   else { acc with rsum := i.toFloat, rerr := 0 }
 
 /-- One row into an aggregate: its accumulator, the row's arguments and the row's position in its group. -/
-abbrev AggStepFn := AggAcc → Array Value → Nat → AggAcc
+public abbrev AggStepFn := AggAcc → Array Value → Nat → AggAcc
 
 /-- min() and max(): `better` is the ordering of a new best value against the current one. -/
 def minMaxStep (better : Ordering) (coll : Collation) : AggStepFn := fun acc args at_ =>
@@ -429,7 +435,7 @@ def aggFinal (name : String) (acc : AggAcc) : EM Value :=
 
 /-- A table row's slot values: its columns (an INTEGER PRIMARY KEY is the rowid, a REAL column's integers are reals,
 a column the record lacks has its default), then the rowid. -/
-def decodeRow (n : Nat) (ipk : Option Nat) (realCols : Array Bool) (defaults : Array Value) (rowid : Int64)
+public def decodeRow (n : Nat) (ipk : Option Nat) (realCols : Array Bool) (defaults : Array Value) (rowid : Int64)
     (rec : ByteArray) : Row :=
   let fs := recordFields rec
   let row := (List.range n).toArray.map fun i =>
@@ -445,7 +451,7 @@ def decodeRow (n : Nat) (ipk : Option Nat) (realCols : Array Bool) (defaults : A
 
 /-- Writes a table row into a frame from slot `base`: the columns `need` marks (an INTEGER PRIMARY KEY is the rowid, a REAL
 column's integers are reals, a column the record lacks has its default), then the rowid (when `need` marks its slot). -/
-def fillRow (frame : Row) (base n : Nat) (ipk : Option Nat) (realCols : Array Bool) (defaults : Array Value)
+public def fillRow (frame : Row) (base n : Nat) (ipk : Option Nat) (realCols : Array Bool) (defaults : Array Value)
     (need : Array Bool) (rowid : Int64) (rec_ : ByteArray) : Row :=
   let upto := lastNeeded n
   let (hs, k) := getVarint rec_ 0
@@ -477,7 +483,7 @@ where
 
 /-- A WITHOUT ROWID table's record as a row of slots: each field in its column (`layout`), a field the record lacks (a column
 added by ALTER TABLE) its default, the rowid slot NULL. -/
-def worRow (n : Nat) (layout : Array Nat) (realCols : Array Bool) (defaults : Array Value) (rec_ : ByteArray) : Row :=
+public def worRow (n : Nat) (layout : Array Nat) (realCols : Array Bool) (defaults : Array Value) (rec_ : ByteArray) : Row :=
   let vs := decodeRecord rec_
   layout.size.fold (fun k _ (row : Row) =>
     let c := layout.getD k 0
@@ -528,7 +534,7 @@ def boundExprs : CBound → Array CExpr
   | _ => #[]
 
 /-- The slots a core reads (all, when a correlated subquery may read any). -/
-def neededSlots (width : Nat) (exprs : Array CExpr) : Array Bool :=
+public def neededSlots (width : Nat) (exprs : Array CExpr) : Array Bool :=
   let (ss, corr) := exprs.foldl (fun (acc : Array Nat × Bool) e => let (s, c) := slotsOf e 64; (acc.1 ++ s, acc.2 || c)) (#[], false)
   if corr then Array.replicate width true else ss.foldl (fun m s => m.setIfInBounds s true) (Array.replicate width false)
 
@@ -550,7 +556,7 @@ where
       if o != .eq then o else go (k+1) f
 
 /-- Compares rows field by field, each under its collation (BINARY past the given ones). -/
-def cmpRowsColl (colls : Array Collation) (a b : Row) : Ordering :=
+public def cmpRowsColl (colls : Array Collation) (a b : Row) : Ordering :=
   go 0 (max a.size b.size)
 where
   go (k : Nat) : Nat → Ordering
@@ -585,7 +591,7 @@ def cmpRows (a b : Row) : Ordering := cmpRowsColl #[] a b
     mergePasses cmp dst (2 * w) f
 
 /-- Stable sort (bottom-up merge sort). -/
-@[specialize] def sortBy (xs : Array α) (cmp : α → α → Ordering) : Array α := mergePasses cmp xs 1 64
+@[specialize] public def sortBy (xs : Array α) (cmp : α → α → Ordering) : Array α := mergePasses cmp xs 1 64
 
 /-- Moves entry `i` of a max-heap up while its parent is smaller. -/
 def siftUp (cmp : α → α → Ordering) (h : Array α) (i : Nat) : Nat → Array α
@@ -617,7 +623,7 @@ def heapOffer (cmp : α → α → Ordering) (n : Nat) (h : Array α) (x : α) :
 
 /-- Where ORDER BY's sorter reads a key: field `col` of FROM item `item`'s record, in place (`dflt` past the record's
 end: a column added by ALTER TABLE), or the value of the key's expression. -/
-inductive KeySrc where
+public inductive KeySrc where
   | field (item col : Nat) (dflt : Value)
   /-- FROM item `item`'s rowid (its INTEGER PRIMARY KEY) -/
   | rowid (item : Nat)
@@ -804,7 +810,7 @@ where
 
 /-- The rowids of index entries from the key `probe` on, while their first fields equal `eqv` and (when given) the
 field after them stays within `hi`. -/
-def scanIndex (p : Pager) (root : Pgno) (ki : KeyInfo) (probe eqv : Array Value) (hi : Option (Value × Bool)) :
+public def scanIndex (p : Pager) (root : Pgno) (ki : KeyInfo) (probe eqv : Array Value) (hi : Option (Value × Bool)) :
     Array Int64 :=
   go (BTree.Cursor.seekKey p ki root probe) #[] (BTree.entryBound p)
 where
@@ -828,7 +834,7 @@ where
 
 /-- A transient index on a FROM item: its rows as read whole (a table's (rowid, record) pairs, or a subquery's or WITH
 table's rows), and the positions of those whose key values are all non-NULL, sorted by key (equal keys in read order). -/
-structure AutoIdx where
+public structure AutoIdx where
   raw : Array (Int64 × ByteArray)
   rows : Array Row
   keys : Array (Array Value × Nat)
@@ -898,7 +904,7 @@ def boundRowid (v : Value) (incl lower : Bool) : Option Int64 :=
   | _ => none
 
 /-- The orderings a comparison operator accepts: `a op b` holds when `cmpValues a b` is one of them. -/
-structure OrdSet where
+public structure OrdSet where
   lt : Bool
   eq : Bool
   gt : Bool
@@ -931,7 +937,7 @@ def OrdSet.swap (s : OrdSet) : OrdSet := ⟨s.gt, s.eq, s.lt⟩
 /-- A condition on a table's column against a literal, decided on the record's bytes: the column's index, the orderings
 the operator accepts (for the column against the literal), the collation, the comparison affinity, the literal with it
 applied, whether the column's integers are reals, and the column's value in a record too short to have it. -/
-structure LitCond where
+public structure LitCond where
   col : Nat
   ords : OrdSet
   coll : Collation
@@ -1284,7 +1290,7 @@ def compileW (sub : SubRun) : CExpr → Nat → CPred
 
 namespace CExpr
 /-- The expression's value, compiled (operators over literals folded first). -/
-def compile (sub : SubRun) (e : CExpr) (fuel : Nat) : CFn := compileE sub (foldConst e fuel) fuel
+public def compile (sub : SubRun) (e : CExpr) (fuel : Nat) : CFn := compileE sub (foldConst e fuel) fuel
 /-- Whether the expression is true, compiled. -/
 def compileTrue (sub : SubRun) (e : CExpr) (fuel : Nat) : CPred :=
   let t := compileT sub (foldConst e fuel) fuel
@@ -1336,7 +1342,7 @@ def litSplit (fuel : Nat) (s : CSource) (conds : Array CExpr) : Array LitCond ×
 index's probes (with their affinities), and a table-valued function's arguments. A table scan's leading conditions on a
 column against a literal (`lits`) are decided on its records as the scan reads them; `resid` is the conditions that
 remain to check once a row is bound. -/
-structure SrcRun where
+public structure SrcRun where
   on : CPred
   conds : CPred
   lits : Array LitCond
@@ -1351,7 +1357,7 @@ instance : Inhabited SrcRun :=
 
 /-- An aggregate's compiled closures: its arguments (with their JSON subtypes for a JSON aggregate), FILTER, and step;
 `coll`: its argument's collation (min(), max() and DISTINCT compare under it). -/
-structure AggRun where
+public structure AggRun where
   name : String
   json : Bool
   distinct : Bool
@@ -1402,7 +1408,7 @@ def Group.step (aggs : Array AggRun) (g : Group dd) (ins : Array (Option (Array 
   { accs, n := n + 1, frame := if n == 0 || hit then frame else g.frame, hit, seen }
 
 /-- A SELECT core's expressions, compiled. -/
-structure CoreRun where
+public structure CoreRun where
   pre : CPred
   runs : Array SrcRun
   groupBy : Array CFn
@@ -1423,7 +1429,7 @@ deriving Inhabited
 
 /-- What the runs of one core share: its expressions compiled, and the rows and transient indexes of its FROM items but
 the `fresh` ones (a recursive step's queue row), made once for all its runs. -/
-structure CorePrep where
+public structure CorePrep where
   run : CoreRun
   fresh : Array Bool
   subs : Array (Option (Array Row))
@@ -1837,7 +1843,7 @@ def CCore.hoists (core : CCore) (fuel : Nat) : Bool :=
 
 /-- A subquery made ready for all its runs over one run of the query it is in: each core hoisted and compiled when a run
 first reaches it, LIMIT and OFFSET compiled. -/
-structure Prep where
+public structure Prep where
   cores : Array (Thunk (EM (CCore × CorePrep)))
   limit : Option CFn
   offset : Option CFn
@@ -1940,7 +1946,7 @@ def inValsOnce (env : Env) (q : CSel) (aff : Aff) (coll : Collation) : Nat → T
 /-- A core's uncorrelated subqueries run once: replaced by their result (a core with none is returned as it is). The
 expressions every row evaluates are hoisted by `hoist`; aggregate and window arguments, FILTER, frame bounds, and the
 probes and conditions of other FROM items by `hoistOnce`. -/
-def hoistCore (env : Env) : CCore → Nat → EM CCore
+public def hoistCore (env : Env) : CCore → Nat → EM CCore
   | c, 0 => .ok c
   | c, fuel+1 => if !c.hoists fuel then .ok c else match c with
   | .values rows order => do return .values (← rows.mapM fun r => r.mapM fun e => hoist env e fuel) order
@@ -1973,7 +1979,7 @@ def hoistCore (env : Env) : CCore → Nat → EM CCore
   termination_by _ fuel => fuel
 
 /-- Runs a SELECT: its rows. -/
-def runSel (env : Env) : CSel → Nat → EM (Array Row)
+public def runSel (env : Env) : CSel → Nat → EM (Array Row)
   | _, 0 => .error "query nested too deeply"
   | q, fuel+1 => foldSel env none q fuel #[] (fun _ => false) keepRow
   termination_by _ fuel => fuel
@@ -2151,7 +2157,7 @@ def foldRecursive (env : Env) (id nrec : Nat) : CSel → Nat → σ → (σ → 
 /-- Runs one core into a consumer: each result row with its ORDER BY keys, passed as how to compute it, until `stop` holds.
 `prep?`: the core prepared already (compiled, the FROM items it shares across runs made); `ord`: the rows are the whole SELECT's, to be put in ORDER BY's order here (only the
 first `n` of them, when bounded). -/
-def runCore (env : Env) (prep? : Option CorePrep) (ord : Option (Array (Bool × Bool × Collation) × Option Nat)) :
+public def runCore (env : Env) (prep? : Option CorePrep) (ord : Option (Array (Bool × Bool × Collation) × Option Nat)) :
     CCore → Nat → σ → (σ → Bool) → (σ → (Unit → EM (Row × Row)) → EM σ) → EM σ
   | _, 0, _, _, _ => .error "query nested too deeply"
   | .values rows order, fuel+1, init, stop, put => do

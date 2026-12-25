@@ -1,4 +1,7 @@
-import LSql.Output
+module
+
+import all LSql.Output
+meta import all LSql.Output
 
 /-! Tests for LSql.Output. Every expected value was produced by the real sqlite3 3.54.0 shell (stdout piped, so
 batch mode): each case is a set of dot-commands, a result set (column names and rows) and the bytes the shell

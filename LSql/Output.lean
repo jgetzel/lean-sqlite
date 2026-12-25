@@ -1,6 +1,9 @@
+module
+
 import LSql.Num
 import LSql.Record
-import LSql.Value
+public import LSql.Value
+import LSql.Text
 
 /-! The sqlite3 shell's result output modes, ported from the shell's QRF library (ext/qrf/qrf.c) and
 the .mode / .headers / .nullvalue / .separator / .width dot-commands of shell.c.in (sqlite 3.54), for
@@ -16,40 +19,40 @@ open LSql LSql.Num
 
 /-- An output mode (the argument of .mode). Besides the modes of the API, c, tcl, jatom, jobject, qbox,
 count and off are supported. insert carries the table name. -/
-inductive Mode where
+public inductive Mode where
   | list | csv | column | box | table | markdown | json | line | quote
   | insert (table : String) | tabs | html | ascii
   | c | tcl | jatom | jobject | qbox | count | off
   deriving Repr, BEq, Inhabited
 
 /-- How text (and column names) are encoded: QRF_TEXT_xxx. -/
-inductive TextEnc where
+public inductive TextEnc where
   | auto | plain | sql | csv | html | tcl | json | relaxed
   deriving DecidableEq, Repr, Inhabited
 
 /-- How BLOBs are shown: QRF_BLOB_xxx. -/
-inductive BlobEnc where
+public inductive BlobEnc where
   | auto | text | sql | hex | tcl | json | size
   deriving DecidableEq, Repr, Inhabited
 
 /-- Control character escaping: QRF_ESC_xxx. -/
-inductive Esc where
+public inductive Esc where
   | auto | off | ascii | symbol
   deriving DecidableEq, Repr, Inhabited
 
 /-- Whether column names are shown (.headers off|on|always); auto is the mode's own default. -/
-inductive Titles where
+public inductive Titles where
   | auto | off | on | always
   deriving DecidableEq, Repr, Inhabited
 
 /-- Outer border of box and table. -/
-inductive Border where
+public inductive Border where
   | auto | off | on
   deriving DecidableEq, Repr, Inhabited
 
 /-- Settings the shell holds: mode, .headers, .nullvalue, .separator (column and row), .width (per column,
 0 = auto), and the other options of .mode. -/
-structure Settings where
+public structure Settings where
   mode : Mode := .list
   titles : Titles := .off
   /-- True once .headers was used: a mode change then keeps titles. -/
@@ -147,18 +150,18 @@ def Settings.changeMode (s : Settings) (m : Mode) : Settings :=
     rowCount := false }
 
 /-- .headers off|on|always. -/
-def Settings.setHeaders (s : Settings) (t : Titles) : Settings :=
+public def Settings.setHeaders (s : Settings) (t : Titles) : Settings :=
   { s with titles := t, hdrSet := true, eTitle := s.mode.info.hdrEnc }
 
 /-- .nullvalue STRING. -/
-def Settings.setNullValue (s : Settings) (z : String) : Settings := { s with nullStr := z }
+public def Settings.setNullValue (s : Settings) (z : String) : Settings := { s with nullStr := z }
 
 /-- .separator COL ?ROW?. -/
-def Settings.setSeparator (s : Settings) (col : String) (row : Option String := none) : Settings :=
+public def Settings.setSeparator (s : Settings) (col : String) (row : Option String := none) : Settings :=
   { s with colSep := col, rowSep := row.getD s.rowSep }
 
 /-- .width N1 N2 ... (already converted to integers). -/
-def Settings.setWidths (s : Settings) (ws : List Int) : Settings :=
+public def Settings.setWidths (s : Settings) (ws : List Int) : Settings :=
   { s with widths := (ws.map fun w => max (-10000) (min 10000 w)).toArray }
 
 /-! ### Text helpers -/
@@ -1155,7 +1158,7 @@ private def rowCountLine (sp : Spec) (n : Nat) : ByteArray :=
 values). A statement with no result columns prints nothing; with columns but no rows, the table modes print
 their header and frame (when headers are on, as box, column, table, markdown and html have by default),
 count prints the row count and the other modes print nothing. -/
-def render (s : Settings) (names : Array String) (rows : Array (Array Value)) : ByteArray :=
+public def render (s : Settings) (names : Array String) (rows : Array (Array Value)) : ByteArray :=
   let sp := resolve s
   let ns := names.map strBytes
   let count := fun (b : ByteArray) =>
@@ -1189,7 +1192,7 @@ private def digitsOf (base : Nat) : List Char → Nat → Nat × List Char
 
 /-- sqlite3's integerValue: decimal or 0x hex with an optional K, M, G, KB, MB, GB, KiB, MiB, GiB suffix;
 saturating at the Int64 range. -/
-def integerValue (z : String) : Int :=
+public def integerValue (z : String) : Int :=
   let cs := z.toList
   let (neg, cs) := match cs with | '-' :: r => (true, r) | '+' :: r => (false, r) | r => (false, r)
   let (v, rest) :=
@@ -1206,7 +1209,7 @@ def integerValue (z : String) : Int :=
   if neg then (if v > big then -(big : Int) - 1 else -(v : Int)) else (if v > big then (big : Int) else (v : Int))
 
 /-- sqlite3's booleanValue: a number, on/yes, off/no; anything else is false. -/
-def booleanValue (z : String) : Bool :=
+public def booleanValue (z : String) : Bool :=
   let l := z.toLower
   if l == "on" || l == "yes" then true
   else if l == "off" || l == "no" then false
@@ -1306,7 +1309,7 @@ space ("unknown mode", with the argument pointed at, and a hint). Supported opti
 --escape, --limits, --quote, --noquote, --reset, --rowcount, --screenwidth, --titles, --widths, --wrap,
 --ww, --wordwrap, --textjsonb (ignored), -v (ignored). Not supported: --ifmt, --fpfmt, --once, --tag, --list
 and the modes tty, psql, split and www. -/
-def setMode (s0 : Settings) (args : List String) : Except String Settings := do
+public def setMode (s0 : Settings) (args : List String) : Except String Settings := do
   let a : Array String := #[".mode"] ++ args.toArray
   let nArg := a.size
   let argAt := fun (k : Nat) => a.getD k ""
